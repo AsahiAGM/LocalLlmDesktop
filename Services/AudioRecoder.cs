@@ -17,6 +17,7 @@ public class AudioRecorder : IAudioRecorder
     private WaveFileWriter? _writer;
     private TaskCompletionSource<Exception?>? _recordingStopped;
     private string? _outputPath;
+    private bool _stopRequested;
 
     public bool StartRecording()
     {
@@ -61,10 +62,16 @@ public class AudioRecorder : IAudioRecorder
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                var outputPath = _outputPath;
+
                 Cleanup();
-                return false;
+                TryDeleteFile(outputPath);
+
+                throw new InvalidOperationException(
+                    "Failed to start audio recording.",
+                    ex);
             }
         }
     }
@@ -82,16 +89,47 @@ public class AudioRecorder : IAudioRecorder
                 ?? throw new InvalidOperationException(
                     "Recording has not started.");
 
+            if (_stopRequested)
+            {
+                throw new InvalidOperationException(
+                    "Recording is already stopping.");
+            }
+
+            _stopRequested = true;
             stoppedTask = _recordingStopped!.Task;
             outputPath = _outputPath!;
         }
 
-        waveIn.StopRecording();
+        try
+        {
+            waveIn.StopRecording();
+        }
+        catch (Exception ex)
+        {
+            lock (_sync)
+            {
+                Cleanup();
+            }
 
-        var error = await stoppedTask.WaitAsync(cancellationToken);
+            TryDeleteFile(outputPath);
+
+            throw new InvalidOperationException(
+                "Failed to stop audio recording.",
+                ex);
+        }
+
+        var error = await stoppedTask.ConfigureAwait(false);
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            TryDeleteFile(outputPath);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         if (error is not null)
         {
+            TryDeleteFile(outputPath);
+
             throw new InvalidOperationException(
                 "An error occurred while recording.",
                 error);
@@ -99,17 +137,6 @@ public class AudioRecorder : IAudioRecorder
 
         return outputPath;
     }
-
-    private void OnDataAvailable(
-        object? sender,
-        WaveInEventArgs e)
-    {
-        lock (_sync)
-        {
-            _writer?.Write(e.Buffer, 0, e.BytesRecorded);
-        }
-    }
-
     private void OnRecordingStopped(
         object? sender,
         StoppedEventArgs e)
@@ -126,25 +153,89 @@ public class AudioRecorder : IAudioRecorder
             {
                 error ??= ex;
             }
+            finally
+            {
+                _writer = null;
+            }
 
-            _writer = null;
-
-            _waveIn?.Dispose();
-            _waveIn = null;
+            try
+            {
+                _waveIn?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                error ??= ex;
+            }
+            finally
+            {
+                _waveIn = null;
+                _stopRequested = false;
+            }
 
             _recordingStopped?.TrySetResult(error);
         }
     }
 
+    private void OnDataAvailable(
+        object? sender,
+        WaveInEventArgs e)
+    {
+        lock (_sync)
+        {
+            _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+        }
+    }
+
     private void Cleanup()
     {
-        _writer?.Dispose();
-        _writer = null;
+        try
+        {
+            _writer?.Dispose();
+        }
+        catch
+        {
+            // Preserve the original recording error.
+        }
+        finally
+        {
+            _writer = null;
+        }
 
-        _waveIn?.Dispose();
-        _waveIn = null;
+        try
+        {
+            _waveIn?.Dispose();
+        }
+        catch
+        {
+            // Preserve the original recording error.
+        }
+        finally
+        {
+            _waveIn = null;
+        }
 
         _recordingStopped = null;
         _outputPath = null;
+        _stopRequested = false;
+    }
+
+    private static void TryDeleteFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Temporary file cleanup is best-effort.
+        }
     }
 }
