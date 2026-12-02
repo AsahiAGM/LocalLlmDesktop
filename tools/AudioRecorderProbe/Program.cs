@@ -11,8 +11,7 @@ var modelPath = Path.GetFullPath(
     Path.Combine(
         Directory.GetCurrentDirectory(),
         "STT_Models",
-        "test",
-        "ggml-tiny.bin"));
+        "ggml-large-v3-turbo.bin"));
 
 if (!File.Exists(modelPath))
 {
