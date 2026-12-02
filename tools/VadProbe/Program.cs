@@ -104,6 +104,7 @@ using var streamingVadFactory =
 using var streamingVadProcessor =
     streamingVadFactory.CreateBuilder()
         .WithThreshold(0.5f)
+        .WithMinSpeechDuration(TimeSpan.FromMilliseconds(100))
         .Build();
 
 Console.WriteLine("VAD initialized.");

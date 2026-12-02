@@ -1,0 +1,91 @@
+using System;
+using System.Buffers.Binary;
+using LocalLlmDesktop.Models;
+
+namespace LocalLlmDesktop.Services;
+
+public sealed class SpeechEndDetector
+{
+    private readonly IVadService _vadService;
+    private readonly SpeechActivityTracker _activityTracker;
+    private readonly int _frameSampleCount;
+    private readonly float[] _frameBuffer;
+
+    private int _bufferedSamples;
+
+    public SpeechEndDetector(
+        IVadService vadService,
+        TimeSpan? requiredSilenceDuration = null,
+        int sampleRate = 16000,
+        int frameDurationMs = 500)
+    {
+        ArgumentNullException.ThrowIfNull(vadService);
+
+        if (sampleRate <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        }
+
+        if (frameDurationMs <= 0 ||
+            (long)sampleRate * frameDurationMs % 1000 != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameDurationMs));
+        }
+
+        _vadService = vadService;
+        _activityTracker = new SpeechActivityTracker(
+            requiredSilenceDuration);
+
+        _frameSampleCount = sampleRate * frameDurationMs / 1000;
+        _frameBuffer = new float[_frameSampleCount];
+        _sampleRate = sampleRate;
+    }
+
+    private readonly int _sampleRate;
+
+    public bool Process(ReadOnlySpan<byte> pcmData)
+    {
+        if (pcmData.Length % sizeof(short) != 0)
+        {
+            throw new ArgumentException(
+                "PCM data must contain complete 16-bit samples.",
+                nameof(pcmData));
+        }
+
+        for (var offset = 0; offset < pcmData.Length; offset += sizeof(short))
+        {
+            var sample = BinaryPrimitives.ReadInt16LittleEndian(
+                pcmData.Slice(offset, sizeof(short)));
+
+            _frameBuffer[_bufferedSamples++] = sample / 32768f;
+
+            if (_bufferedSamples != _frameSampleCount)
+            {
+                continue;
+            }
+
+            var segments = _vadService.DetectSpeech(_frameBuffer);
+
+            var blockDuration = TimeSpan.FromSeconds(
+                (double)_frameSampleCount / _sampleRate);
+
+            _bufferedSamples = 0;
+
+            if (_activityTracker.Process(segments, blockDuration))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public void Reset()
+    {
+        Array.Clear(_frameBuffer);
+        _bufferedSamples = 0;
+
+        _vadService.Reset();
+        _activityTracker.Reset();
+    }
+}
