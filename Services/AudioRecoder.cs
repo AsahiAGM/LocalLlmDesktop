@@ -18,6 +18,18 @@ public class AudioRecorder : IAudioRecorder
     private TaskCompletionSource<Exception?>? _recordingStopped;
     private string? _outputPath;
     private bool _stopRequested;
+    private SilenceDetector? _silenceDetector;
+    private TaskCompletionSource<bool>? _silenceDetected;
+    public double CurrentRms
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _silenceDetector?.LastRms ?? 0;
+            }
+        }
+    }
 
     public bool StartRecording()
     {
@@ -52,6 +64,14 @@ public class AudioRecorder : IAudioRecorder
                 _recordingStopped = new TaskCompletionSource<Exception?>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
+                _silenceDetector = new SilenceDetector(
+                    sampleRate: 16000,
+                    threshold: 480,
+                    requiredSilenceDuration: TimeSpan.FromSeconds(1.5));
+
+                _silenceDetected = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+
                 _waveIn = waveIn;
                 _writer = writer;
 
@@ -75,6 +95,51 @@ public class AudioRecorder : IAudioRecorder
             }
         }
     }
+
+    public async Task<string> RecordUntilSilenceAsync(
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!StartRecording())
+        {
+            throw new InvalidOperationException(
+                "Failed to start audio recording.");
+        }
+
+        Task silenceTask;
+
+        lock (_sync)
+        {
+            silenceTask = _silenceDetected!.Task;
+        }
+
+        try
+        {
+            await silenceTask.WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var outputPath = await StopRecordingAsync(
+                    CancellationToken.None).ConfigureAwait(false);
+
+                TryDeleteFile(outputPath);
+            }
+            catch
+            {
+                // Preserve the cancellation exception.
+            }
+
+            throw;
+        }
+
+        return await StopRecordingAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }   
 
     public async Task<string> StopRecordingAsync(
         CancellationToken cancellationToken)
@@ -183,6 +248,12 @@ public class AudioRecorder : IAudioRecorder
         lock (_sync)
         {
             _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+
+            if (_silenceDetector?.Process(
+                e.Buffer.AsSpan(0, e.BytesRecorded)) == true)
+            {
+                _silenceDetected?.TrySetResult(true);
+            }
         }
     }
 
@@ -215,6 +286,8 @@ public class AudioRecorder : IAudioRecorder
         }
 
         _recordingStopped = null;
+        _silenceDetector = null;
+        _silenceDetected = null;
         _outputPath = null;
         _stopRequested = false;
     }

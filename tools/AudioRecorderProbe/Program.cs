@@ -44,20 +44,24 @@ while (true)
 
     try
     {
-        if (!recorder.StartRecording())
-        {
-            Console.WriteLine("ERROR: Failed to start recording.");
-            continue;
-        }
-
         Console.WriteLine("Recording...");
         Console.WriteLine("Speak into the microphone.");
-        Console.WriteLine("Press Enter to stop recording.");
+        Console.WriteLine("Recording will stop after 1.5 seconds of silence.");
 
-        Console.ReadLine();
-
-        var outputPath = await recorder.StopRecordingAsync(
+        var recordingTask = recorder.RecordUntilSilenceAsync(
             CancellationToken.None);
+
+        while (!recordingTask.IsCompleted)
+        {
+            await Task.Delay(500);
+
+            if (!recordingTask.IsCompleted)
+            {
+                Console.WriteLine($"RMS: {recorder.CurrentRms:F0}");
+            }
+        }
+
+        var outputPath = await recordingTask;
 
         var fileInfo = new FileInfo(outputPath);
 

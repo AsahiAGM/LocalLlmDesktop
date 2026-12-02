@@ -6,5 +6,10 @@ namespace LocalLlmDesktop.Services;
 public interface IAudioRecorder
 {
     bool StartRecording();
-    Task<string> StopRecordingAsync(CancellationToken cancellationToken);
+
+    Task<string> StopRecordingAsync(
+        CancellationToken cancellationToken);
+
+    Task<string> RecordUntilSilenceAsync(
+        CancellationToken cancellationToken);
 }

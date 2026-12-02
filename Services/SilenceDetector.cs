@@ -11,6 +11,7 @@ public sealed class SilenceDetector
 
     private TimeSpan _silenceDuration;
     private bool _speechDetected;
+    public double LastRms { get; private set; }
 
     public SilenceDetector(
         int sampleRate = 16000,
@@ -61,6 +62,7 @@ public sealed class SilenceDetector
         }
 
         var rms = Math.Sqrt(sumOfSquares / sampleCount);
+        LastRms = rms;
 
         if (rms > _threshold)
         {
