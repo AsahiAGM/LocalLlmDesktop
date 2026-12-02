@@ -9,14 +9,27 @@ public sealed class UserSettings
 {
     [JsonPropertyName("ollamaBaseUrl")]
     public string? OllamaBaseUrl { get; init; }
+
+    [JsonPropertyName("whisperModelPath")]
+    public string? WhisperModelPath { get; init; }
+
+    [JsonPropertyName("whisperLanguage")]
+    public string WhisperLanguage { get; init; } = "ja";
 }
 
 public sealed class UserSettingsLoadResult
 {
-    private UserSettingsLoadResult(bool exists, string? ollamaBaseUrl, string? error)
+    private UserSettingsLoadResult(
+        bool exists,
+        string? ollamaBaseUrl,
+        string? whisperModelPath,
+        string whisperLanguage,
+        string? error)
     {
         Exists = exists;
         OllamaBaseUrl = ollamaBaseUrl;
+        WhisperModelPath = whisperModelPath;
+        WhisperLanguage = whisperLanguage;
         Error = error;
     }
 
@@ -24,18 +37,36 @@ public sealed class UserSettingsLoadResult
 
     public string? OllamaBaseUrl { get; }
 
+    public string? WhisperModelPath { get; }
+
+    public string WhisperLanguage { get; }
+
     public string? Error { get; }
 
-    public static UserSettingsLoadResult Missing { get; } = new(false, null, null);
+    public static UserSettingsLoadResult Missing { get; } =
+        new(false, null, null, "ja", null);
 
-    public static UserSettingsLoadResult Loaded(string? ollamaBaseUrl)
+    public static UserSettingsLoadResult Loaded(
+        string? ollamaBaseUrl,
+        string? whisperModelPath = null,
+        string whisperLanguage = "ja")
     {
-        return new UserSettingsLoadResult(true, ollamaBaseUrl, null);
+        return new UserSettingsLoadResult(
+            true,
+            ollamaBaseUrl,
+            whisperModelPath,
+            whisperLanguage,
+            null);
     }
 
     public static UserSettingsLoadResult Failed(string error)
     {
-        return new UserSettingsLoadResult(true, null, error);
+        return new UserSettingsLoadResult(
+            true,
+            null,
+            null,
+            "ja",
+            error);
     }
 }
 
@@ -77,7 +108,12 @@ public sealed class UserSettingsStore
                     $"ユーザー設定ファイルの内容が空です: {_settingsPath}");
             }
 
-            return UserSettingsLoadResult.Loaded(settings.OllamaBaseUrl);
+            return UserSettingsLoadResult.Loaded(
+                settings.OllamaBaseUrl,
+                settings.WhisperModelPath,
+                string.IsNullOrWhiteSpace(settings.WhisperLanguage)
+                    ? "ja"
+                    : settings.WhisperLanguage);
         }
         catch (JsonException)
         {

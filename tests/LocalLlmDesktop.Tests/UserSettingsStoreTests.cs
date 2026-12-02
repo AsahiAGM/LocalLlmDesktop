@@ -396,4 +396,140 @@ public class UserSettingsStoreTests
 
         Assert.Equal(expected, result);
     }
+
+    [Fact]
+    public void Load_returns_whisper_settings_when_valid_json_is_provided()
+    {
+        // Arrange
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                    "ollamaBaseUrl": "http://127.0.0.1:11434/",
+                    "whisperModelPath": "STT_Models/ggml-large-v3-turbo.bin",
+                    "whisperLanguage": "ja"
+                }
+                """);
+
+            var store = new UserSettingsStore(settingsPath);
+
+            // Act
+            var result = store.Load();
+
+            // Assert
+            Assert.True(result.Exists);
+            Assert.Equal(
+                "http://127.0.0.1:11434/",
+                result.OllamaBaseUrl);
+            Assert.Equal(
+                "STT_Models/ggml-large-v3-turbo.bin",
+                result.WhisperModelPath);
+            Assert.Equal("ja", result.WhisperLanguage);
+            Assert.Null(result.Error);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_uses_default_whisper_language_when_not_specified()
+    {
+        // Arrange
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(settingsPath, "{}");
+
+            var store = new UserSettingsStore(settingsPath);
+
+            // Act
+            var result = store.Load();
+
+            // Assert
+            Assert.True(result.Exists);
+            Assert.Null(result.WhisperModelPath);
+            Assert.Equal("ja", result.WhisperLanguage);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_uses_default_whisper_language_when_null_is_provided()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(
+                settingsPath,
+                """{"whisperLanguage": null}""");
+
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.Load();
+
+            Assert.Equal("ja", result.WhisperLanguage);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_uses_default_whisper_language_when_empty_string_is_provided()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(
+                settingsPath,
+                """{"whisperLanguage": ""}""");
+
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.Load();
+
+            Assert.Equal("ja", result.WhisperLanguage);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
 }

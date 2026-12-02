@@ -7,9 +7,29 @@ if (!OperatingSystem.IsWindows())
     return;
 }
 
+var modelPath = Path.GetFullPath(
+    Path.Combine(
+        Directory.GetCurrentDirectory(),
+        "STT_Models",
+        "test",
+        "ggml-tiny.bin"));
+
+if (!File.Exists(modelPath))
+{
+    Console.WriteLine($"ERROR: Whisper model not found: {modelPath}");
+    return;
+}
+
+Console.WriteLine("Initializing WhisperService...");
+Console.WriteLine($"Model: {modelPath}");
+
+using var whisperService = new WhisperService(modelPath);
+
+Console.WriteLine("WhisperService initialized.");
+
 var recorder = new AudioRecorder();
 
-Console.WriteLine("Audio Recorder Probe");
+Console.WriteLine("Audio Recorder + Whisper Service Probe");
 
 while (true)
 {
@@ -67,7 +87,19 @@ while (true)
         }
 
         Console.WriteLine("WAV header: Valid");
-        Console.WriteLine("Recording test completed.");
+
+        Console.WriteLine();
+        Console.WriteLine("Transcribing...");
+
+        var transcription = await whisperService.TranscribeAsync(
+            outputPath,
+            CancellationToken.None);
+
+        Console.WriteLine();
+        Console.WriteLine("Recognition result:");
+        Console.WriteLine(transcription);
+        Console.WriteLine();
+        Console.WriteLine("Transcription completed.");
     }
     catch (Exception ex)
     {
