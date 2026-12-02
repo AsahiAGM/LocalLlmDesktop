@@ -30,5 +30,6 @@
   <ItemGroup>
   <!-- Exclude test source files from the application project -->
   <Compile Remove="tests/**/*.cs" />
-</ItemGroup>
+  <Compile Remove="tools/**/*.cs" />
+  </ItemGroup>
 </Project>
