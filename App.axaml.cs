@@ -6,6 +6,7 @@ using LocalLlmDesktop.Services;
 using LocalLlmDesktop.ViewModels;
 using LocalLlmDesktop.Views;
 using System;
+using System.IO;
 using System.Net.Http;
 
 namespace LocalLlmDesktop;
@@ -36,6 +37,11 @@ public partial class App : Application
                 settings.VadModelPath,
                 settingsStore.SettingsFilePath);
 
+            var areVoiceModelFilesAvailable =
+                VoiceModelAvailability.AreModelFilesAvailable(
+                    whisperModelPath,
+                    vadModelPath);
+
             IChatService chatService;
             MainViewModel viewModel;
 
@@ -47,7 +53,8 @@ public partial class App : Application
                     chatService,
                     configurationWarning: resolution.Warning,
                     whisperModelPath: whisperModelPath,
-                    vadModelPath: vadModelPath);
+                    vadModelPath: vadModelPath,
+                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
                 desktop.Exit += (_, _) => _httpClient.Dispose();
             }
             else

@@ -15,6 +15,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly string? _configurationError;
     public string? WhisperModelPath { get; }
     public string? VadModelPath { get; }
+    public bool AreVoiceModelFilesAvailable { get; }
 
     [ObservableProperty]
     private string? _configurationWarning;
@@ -26,11 +27,13 @@ public partial class MainViewModel : ViewModelBase
         string? configurationError = null,
         string? configurationWarning = null,
         string? whisperModelPath = null,
-        string? vadModelPath = null)
+        string? vadModelPath = null,
+        bool areVoiceModelFilesAvailable = false)
     {
         _chatService = chatService;
         WhisperModelPath = whisperModelPath;
         VadModelPath = vadModelPath;
+        AreVoiceModelFilesAvailable = areVoiceModelFilesAvailable;
 
         _configurationError = string.IsNullOrWhiteSpace(configurationError)
             ? null
