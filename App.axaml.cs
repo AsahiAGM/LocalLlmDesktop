@@ -80,6 +80,11 @@ public partial class App : Application
                     _voiceServiceInitializationResult.WhisperService!);
             }
 
+            IAudioPlaybackService? audioPlaybackService =
+                OperatingSystem.IsWindows()
+                    ? new AudioPlaybackService()
+                    : null;
+
             var configurationWarning = resolution.Warning;
 
             if (!string.IsNullOrWhiteSpace(
@@ -106,7 +111,8 @@ public partial class App : Application
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
                     voiceInputService: voiceInputService,
-                    voicevoxService: voicevoxService);
+                    voicevoxService: voicevoxService,
+                    audioPlaybackService: audioPlaybackService);
             }
             else
             {
@@ -119,7 +125,8 @@ public partial class App : Application
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
                     voiceInputService: voiceInputService,
-                    voicevoxService: voicevoxService);
+                    voicevoxService: voicevoxService,
+                    audioPlaybackService: audioPlaybackService);
             }
 
             var mainWindow = new MainWindow

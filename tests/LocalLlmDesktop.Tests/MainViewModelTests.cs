@@ -328,7 +328,74 @@ public class MainViewModelTests
         await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
     }
 
+    [Fact]
+    public async Task Voice_response_is_played_after_synthesis()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService();
+        var playback = new StubAudioPlaybackService();
 
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox,
+            audioPlaybackService: playback);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await voiceInput.EmitTranscriptionAsync("音声再生のテスト");
+
+        Assert.Equal(1, voicevox.CallCount);
+        Assert.Equal(1, playback.CallCount);
+        Assert.Equal(voicevox.AudioData, playback.ReceivedAudioData);
+        Assert.Equal("再生完了", viewModel.VoicePlaybackStatus);
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+        Assert.Equal("done.", viewModel.StatusText);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public async Task Playback_failure_does_not_fail_chat_response()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService();
+        var playback = new StubAudioPlaybackService
+        {
+            ExceptionToThrow = new InvalidOperationException(
+                "再生デバイスを利用できません")
+        };
+
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox,
+            audioPlaybackService: playback);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await voiceInput.EmitTranscriptionAsync("再生失敗のテスト");
+
+        Assert.Equal(1, voicevox.CallCount);
+        Assert.Equal(1, playback.CallCount);
+        Assert.Contains("再生エラー", viewModel.VoicePlaybackStatus);
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+        Assert.Equal("done.", viewModel.StatusText);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+    }
     // sealed classes
 
     private sealed class StubVoiceInputService : IVoiceInputService
@@ -431,6 +498,31 @@ public class MainViewModelTests
             }
 
             return Task.FromResult(AudioData);
+        }
+    }
+
+    private sealed class StubAudioPlaybackService
+    : IAudioPlaybackService
+    {
+        public int CallCount { get; private set; }
+
+        public byte[]? ReceivedAudioData { get; private set; }
+
+        public Exception? ExceptionToThrow { get; init; }
+
+        public Task PlayAsync(
+            byte[] audioData,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            ReceivedAudioData = audioData;
+
+            if (ExceptionToThrow is not null)
+            {
+                throw ExceptionToThrow;
+            }
+
+            return Task.CompletedTask;
         }
     }
 }
