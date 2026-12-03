@@ -15,6 +15,17 @@ public sealed class UserSettings
 
     [JsonPropertyName("whisperLanguage")]
     public string WhisperLanguage { get; init; } = "ja";
+    [JsonPropertyName("vadModelPath")]
+    public string? VadModelPath { get; init; }
+
+    [JsonPropertyName("vadThreshold")]
+    public float VadThreshold { get; init; } = 0.5f;
+
+    [JsonPropertyName("vadMinSpeechDurationMs")]
+    public int VadMinSpeechDurationMs { get; init; } = 100;
+
+    [JsonPropertyName("vadRequiredSilenceDurationMs")]
+    public int VadRequiredSilenceDurationMs { get; init; } = 1500;
 }
 
 public sealed class UserSettingsLoadResult
@@ -24,38 +35,56 @@ public sealed class UserSettingsLoadResult
         string? ollamaBaseUrl,
         string? whisperModelPath,
         string whisperLanguage,
+        string? vadModelPath,
+        float vadThreshold,
+        int vadMinSpeechDurationMs,
+        int vadRequiredSilenceDurationMs,
         string? error)
     {
         Exists = exists;
         OllamaBaseUrl = ollamaBaseUrl;
         WhisperModelPath = whisperModelPath;
         WhisperLanguage = whisperLanguage;
+        VadModelPath = vadModelPath;
+        VadThreshold = vadThreshold;
+        VadMinSpeechDurationMs = vadMinSpeechDurationMs;
+        VadRequiredSilenceDurationMs = vadRequiredSilenceDurationMs;
         Error = error;
     }
 
     public bool Exists { get; }
 
     public string? OllamaBaseUrl { get; }
-
     public string? WhisperModelPath { get; }
-
     public string WhisperLanguage { get; }
+    public string? VadModelPath { get; }
+    public float VadThreshold { get; }
+    public int VadMinSpeechDurationMs { get; }
+    public int VadRequiredSilenceDurationMs { get; }
 
     public string? Error { get; }
 
     public static UserSettingsLoadResult Missing { get; } =
-        new(false, null, null, "ja", null);
+        new(false, null, null, "ja", null,0.5f,100,1500,null);
 
     public static UserSettingsLoadResult Loaded(
         string? ollamaBaseUrl,
         string? whisperModelPath = null,
-        string whisperLanguage = "ja")
+        string whisperLanguage = "ja",
+        string? vadModelPath = null,
+        float vadThreshold = 0.5f,
+        int vadMinSpeechDurationMs = 100,
+        int vadRequiredSilenceDurationMs = 1500)
     {
         return new UserSettingsLoadResult(
             true,
             ollamaBaseUrl,
             whisperModelPath,
             whisperLanguage,
+            vadModelPath,
+            vadThreshold,
+            vadMinSpeechDurationMs,
+            vadRequiredSilenceDurationMs,
             null);
     }
 
@@ -66,6 +95,10 @@ public sealed class UserSettingsLoadResult
             null,
             null,
             "ja",
+            null,
+            0.5f,
+            100,
+            1500,
             error);
     }
 }
@@ -113,7 +146,11 @@ public sealed class UserSettingsStore
                 settings.WhisperModelPath,
                 string.IsNullOrWhiteSpace(settings.WhisperLanguage)
                     ? "ja"
-                    : settings.WhisperLanguage);
+                    : settings.WhisperLanguage,
+                settings.VadModelPath,
+                settings.VadThreshold,
+                settings.VadMinSpeechDurationMs,
+                settings.VadRequiredSilenceDurationMs);
         }
         catch (JsonException)
         {

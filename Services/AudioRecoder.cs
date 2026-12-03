@@ -2,9 +2,10 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
-using NAudio.Wave;
 using System.Runtime.Versioning;
+using NAudio.Wave;
 
 namespace LocalLlmDesktop.Services;
 
@@ -12,23 +13,25 @@ namespace LocalLlmDesktop.Services;
 public class AudioRecorder : IAudioRecorder
 {
     private readonly object _sync = new();
+    private readonly IVadService _vadService;
 
     private WaveIn? _waveIn;
     private WaveFileWriter? _writer;
     private TaskCompletionSource<Exception?>? _recordingStopped;
+    private TaskCompletionSource<bool>? _silenceDetected;
+
+    private Channel<byte[]>? _audioQueue;
+    private Task? _processingTask;
+    private SpeechEndDetector? _speechEndDetector;
+
     private string? _outputPath;
     private bool _stopRequested;
-    private SilenceDetector? _silenceDetector;
-    private TaskCompletionSource<bool>? _silenceDetected;
-    public double CurrentRms
+    private Exception? _processingError;
+
+    public AudioRecorder(IVadService vadService)
     {
-        get
-        {
-            lock (_sync)
-            {
-                return _silenceDetector?.LastRms ?? 0;
-            }
-        }
+        ArgumentNullException.ThrowIfNull(vadService);
+        _vadService = vadService;
     }
 
     public bool StartRecording()
@@ -46,10 +49,7 @@ public class AudioRecorder : IAudioRecorder
                     Path.GetTempPath(),
                     $"LocalLlmDesktop-{Guid.NewGuid():N}.wav");
 
-                var waveFormat = new WaveFormat(
-                    16000,
-                    16,
-                    1);
+                var waveFormat = new WaveFormat(16000, 16, 1);
 
                 var waveIn = new WaveIn
                 {
@@ -64,13 +64,25 @@ public class AudioRecorder : IAudioRecorder
                 _recordingStopped = new TaskCompletionSource<Exception?>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
-                _silenceDetector = new SilenceDetector(
-                    sampleRate: 16000,
-                    threshold: 480,
-                    requiredSilenceDuration: TimeSpan.FromSeconds(1.5));
-
                 _silenceDetected = new TaskCompletionSource<bool>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
+
+                _audioQueue = Channel.CreateBounded<byte[]>(
+                    new BoundedChannelOptions(32)
+                    {
+                        FullMode = BoundedChannelFullMode.Wait,
+                        SingleReader = true,
+                        SingleWriter = false
+                    });
+
+                _speechEndDetector = new SpeechEndDetector(_vadService);
+                _speechEndDetector.Reset();
+
+                _processingError = null;
+                _stopRequested = false;
+
+                _processingTask = Task.Run(
+                    ProcessAudioQueueAsync);
 
                 _waveIn = waveIn;
                 _writer = writer;
@@ -85,6 +97,8 @@ public class AudioRecorder : IAudioRecorder
             catch (Exception ex)
             {
                 var outputPath = _outputPath;
+
+                _audioQueue?.Writer.TryComplete(ex);
 
                 Cleanup();
                 TryDeleteFile(outputPath);
@@ -118,9 +132,11 @@ public class AudioRecorder : IAudioRecorder
         {
             await silenceTask.WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
+
+            return await StopRecordingAsync(cancellationToken)
+                .ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
-            when (cancellationToken.IsCancellationRequested)
+        catch
         {
             try
             {
@@ -131,21 +147,19 @@ public class AudioRecorder : IAudioRecorder
             }
             catch
             {
-                // Preserve the cancellation exception.
+                // Preserve the original exception.
             }
 
             throw;
         }
-
-        return await StopRecordingAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }   
+    }
 
     public async Task<string> StopRecordingAsync(
         CancellationToken cancellationToken)
     {
         WaveIn waveIn;
         Task<Exception?> stoppedTask;
+        Task? processingTask;
         string outputPath;
 
         lock (_sync)
@@ -161,7 +175,9 @@ public class AudioRecorder : IAudioRecorder
             }
 
             _stopRequested = true;
+
             stoppedTask = _recordingStopped!.Task;
+            processingTask = _processingTask;
             outputPath = _outputPath!;
         }
 
@@ -173,6 +189,7 @@ public class AudioRecorder : IAudioRecorder
         {
             lock (_sync)
             {
+                _audioQueue?.Writer.TryComplete(ex);
                 Cleanup();
             }
 
@@ -183,7 +200,32 @@ public class AudioRecorder : IAudioRecorder
                 ex);
         }
 
-        var error = await stoppedTask.ConfigureAwait(false);
+        var recordingError = await stoppedTask.ConfigureAwait(false);
+
+        Exception? processingError = null;
+
+        if (processingTask is not null)
+        {
+            try
+            {
+                await processingTask.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                processingError = ex;
+            }
+        }
+
+        var error = recordingError ?? processingError;
+
+        if (error is not null)
+        {
+            TryDeleteFile(outputPath);
+
+            throw new InvalidOperationException(
+                "An error occurred while recording or processing audio.",
+                error);
+        }
 
         if (cancellationToken.IsCancellationRequested)
         {
@@ -191,17 +233,75 @@ public class AudioRecorder : IAudioRecorder
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        if (error is not null)
-        {
-            TryDeleteFile(outputPath);
-
-            throw new InvalidOperationException(
-                "An error occurred while recording.",
-                error);
-        }
-
         return outputPath;
     }
+
+    private async Task ProcessAudioQueueAsync()
+    {
+        var reader = _audioQueue!.Reader;
+        var detector = _speechEndDetector!;
+
+        try
+        {
+            await foreach (var pcmData in reader.ReadAllAsync())
+            {
+                if (detector.Process(pcmData))
+                {
+                    _silenceDetected?.TrySetResult(true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_sync)
+            {
+                _processingError ??= ex;
+                _audioQueue?.Writer.TryComplete(ex);
+            }
+
+            _silenceDetected?.TrySetException(ex);
+            throw;
+        }
+    }
+
+    private void OnDataAvailable(
+        object? sender,
+        WaveInEventArgs e)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+
+                if (_audioQueue is null || _processingError is not null)
+                {
+                    return;
+                }
+
+                var pcmData = e.Buffer
+                    .AsSpan(0, e.BytesRecorded)
+                    .ToArray();
+
+                if (!_audioQueue.Writer.TryWrite(pcmData))
+                {
+                    var error = new InvalidOperationException(
+                        "The audio processing queue is full.");
+
+                    _processingError = error;
+                    _audioQueue.Writer.TryComplete(error);
+                    _silenceDetected?.TrySetException(error);
+                }
+            }
+            catch (Exception ex)
+            {
+                _processingError = ex;
+                _audioQueue?.Writer.TryComplete(ex);
+                _silenceDetected?.TrySetException(ex);
+            }
+        }
+    }
+
     private void OnRecordingStopped(
         object? sender,
         StoppedEventArgs e)
@@ -210,6 +310,8 @@ public class AudioRecorder : IAudioRecorder
 
         lock (_sync)
         {
+            _audioQueue?.Writer.TryComplete(_processingError);
+
             try
             {
                 _writer?.Dispose();
@@ -241,22 +343,6 @@ public class AudioRecorder : IAudioRecorder
         }
     }
 
-    private void OnDataAvailable(
-        object? sender,
-        WaveInEventArgs e)
-    {
-        lock (_sync)
-        {
-            _writer?.Write(e.Buffer, 0, e.BytesRecorded);
-
-            if (_silenceDetector?.Process(
-                e.Buffer.AsSpan(0, e.BytesRecorded)) == true)
-            {
-                _silenceDetected?.TrySetResult(true);
-            }
-        }
-    }
-
     private void Cleanup()
     {
         try
@@ -285,9 +371,14 @@ public class AudioRecorder : IAudioRecorder
             _waveIn = null;
         }
 
+        _audioQueue?.Writer.TryComplete();
+
         _recordingStopped = null;
-        _silenceDetector = null;
         _silenceDetected = null;
+        _audioQueue = null;
+        _processingTask = null;
+        _speechEndDetector = null;
+        _processingError = null;
         _outputPath = null;
         _stopRequested = false;
     }
@@ -312,3 +403,308 @@ public class AudioRecorder : IAudioRecorder
         }
     }
 }
+
+// [SupportedOSPlatform("windows")]
+// public class AudioRecorder : IAudioRecorder
+// {
+//     private readonly object _sync = new();
+
+//     private WaveIn? _waveIn;
+//     private WaveFileWriter? _writer;
+//     private TaskCompletionSource<Exception?>? _recordingStopped;
+//     private string? _outputPath;
+//     private bool _stopRequested;
+//     private SilenceDetector? _silenceDetector;
+//     private TaskCompletionSource<bool>? _silenceDetected;
+//     public double CurrentRms
+//     {
+//         get
+//         {
+//             lock (_sync)
+//             {
+//                 return _silenceDetector?.LastRms ?? 0;
+//             }
+//         }
+//     }
+
+//     public bool StartRecording()
+//     {
+//         lock (_sync)
+//         {
+//             if (_waveIn is not null)
+//             {
+//                 return false;
+//             }
+
+//             try
+//             {
+//                 _outputPath = Path.Combine(
+//                     Path.GetTempPath(),
+//                     $"LocalLlmDesktop-{Guid.NewGuid():N}.wav");
+
+//                 var waveFormat = new WaveFormat(
+//                     16000,
+//                     16,
+//                     1);
+
+//                 var waveIn = new WaveIn
+//                 {
+//                     DeviceNumber = 0,
+//                     WaveFormat = waveFormat
+//                 };
+
+//                 var writer = new WaveFileWriter(
+//                     _outputPath,
+//                     waveFormat);
+
+//                 _recordingStopped = new TaskCompletionSource<Exception?>(
+//                     TaskCreationOptions.RunContinuationsAsynchronously);
+
+//                 _silenceDetector = new SilenceDetector(
+//                     sampleRate: 16000,
+//                     threshold: 480,
+//                     requiredSilenceDuration: TimeSpan.FromSeconds(1.5));
+
+//                 _silenceDetected = new TaskCompletionSource<bool>(
+//                     TaskCreationOptions.RunContinuationsAsynchronously);
+
+//                 _waveIn = waveIn;
+//                 _writer = writer;
+
+//                 waveIn.DataAvailable += OnDataAvailable;
+//                 waveIn.RecordingStopped += OnRecordingStopped;
+
+//                 waveIn.StartRecording();
+
+//                 return true;
+//             }
+//             catch (Exception ex)
+//             {
+//                 var outputPath = _outputPath;
+
+//                 Cleanup();
+//                 TryDeleteFile(outputPath);
+
+//                 throw new InvalidOperationException(
+//                     "Failed to start audio recording.",
+//                     ex);
+//             }
+//         }
+//     }
+
+//     public async Task<string> RecordUntilSilenceAsync(
+//         CancellationToken cancellationToken)
+//     {
+//         cancellationToken.ThrowIfCancellationRequested();
+
+//         if (!StartRecording())
+//         {
+//             throw new InvalidOperationException(
+//                 "Failed to start audio recording.");
+//         }
+
+//         Task silenceTask;
+
+//         lock (_sync)
+//         {
+//             silenceTask = _silenceDetected!.Task;
+//         }
+
+//         try
+//         {
+//             await silenceTask.WaitAsync(cancellationToken)
+//                 .ConfigureAwait(false);
+//         }
+//         catch (OperationCanceledException)
+//             when (cancellationToken.IsCancellationRequested)
+//         {
+//             try
+//             {
+//                 var outputPath = await StopRecordingAsync(
+//                     CancellationToken.None).ConfigureAwait(false);
+
+//                 TryDeleteFile(outputPath);
+//             }
+//             catch
+//             {
+//                 // Preserve the cancellation exception.
+//             }
+
+//             throw;
+//         }
+
+//         return await StopRecordingAsync(cancellationToken)
+//             .ConfigureAwait(false);
+//     }   
+
+//     public async Task<string> StopRecordingAsync(
+//         CancellationToken cancellationToken)
+//     {
+//         WaveIn waveIn;
+//         Task<Exception?> stoppedTask;
+//         string outputPath;
+
+//         lock (_sync)
+//         {
+//             waveIn = _waveIn
+//                 ?? throw new InvalidOperationException(
+//                     "Recording has not started.");
+
+//             if (_stopRequested)
+//             {
+//                 throw new InvalidOperationException(
+//                     "Recording is already stopping.");
+//             }
+
+//             _stopRequested = true;
+//             stoppedTask = _recordingStopped!.Task;
+//             outputPath = _outputPath!;
+//         }
+
+//         try
+//         {
+//             waveIn.StopRecording();
+//         }
+//         catch (Exception ex)
+//         {
+//             lock (_sync)
+//             {
+//                 Cleanup();
+//             }
+
+//             TryDeleteFile(outputPath);
+
+//             throw new InvalidOperationException(
+//                 "Failed to stop audio recording.",
+//                 ex);
+//         }
+
+//         var error = await stoppedTask.ConfigureAwait(false);
+
+//         if (cancellationToken.IsCancellationRequested)
+//         {
+//             TryDeleteFile(outputPath);
+//             cancellationToken.ThrowIfCancellationRequested();
+//         }
+
+//         if (error is not null)
+//         {
+//             TryDeleteFile(outputPath);
+
+//             throw new InvalidOperationException(
+//                 "An error occurred while recording.",
+//                 error);
+//         }
+
+//         return outputPath;
+//     }
+//     private void OnRecordingStopped(
+//         object? sender,
+//         StoppedEventArgs e)
+//     {
+//         Exception? error = e.Exception;
+
+//         lock (_sync)
+//         {
+//             try
+//             {
+//                 _writer?.Dispose();
+//             }
+//             catch (Exception ex)
+//             {
+//                 error ??= ex;
+//             }
+//             finally
+//             {
+//                 _writer = null;
+//             }
+
+//             try
+//             {
+//                 _waveIn?.Dispose();
+//             }
+//             catch (Exception ex)
+//             {
+//                 error ??= ex;
+//             }
+//             finally
+//             {
+//                 _waveIn = null;
+//                 _stopRequested = false;
+//             }
+
+//             _recordingStopped?.TrySetResult(error);
+//         }
+//     }
+
+//     private void OnDataAvailable(
+//         object? sender,
+//         WaveInEventArgs e)
+//     {
+//         lock (_sync)
+//         {
+//             _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+
+//             if (_silenceDetector?.Process(
+//                 e.Buffer.AsSpan(0, e.BytesRecorded)) == true)
+//             {
+//                 _silenceDetected?.TrySetResult(true);
+//             }
+//         }
+//     }
+
+//     private void Cleanup()
+//     {
+//         try
+//         {
+//             _writer?.Dispose();
+//         }
+//         catch
+//         {
+//             // Preserve the original recording error.
+//         }
+//         finally
+//         {
+//             _writer = null;
+//         }
+
+//         try
+//         {
+//             _waveIn?.Dispose();
+//         }
+//         catch
+//         {
+//             // Preserve the original recording error.
+//         }
+//         finally
+//         {
+//             _waveIn = null;
+//         }
+
+//         _recordingStopped = null;
+//         _silenceDetector = null;
+//         _silenceDetected = null;
+//         _outputPath = null;
+//         _stopRequested = false;
+//     }
+
+//     private static void TryDeleteFile(string? path)
+//     {
+//         if (string.IsNullOrEmpty(path))
+//         {
+//             return;
+//         }
+
+//         try
+//         {
+//             if (File.Exists(path))
+//             {
+//                 File.Delete(path);
+//             }
+//         }
+//         catch
+//         {
+//             // Temporary file cleanup is best-effort.
+//         }
+//     }
+// }

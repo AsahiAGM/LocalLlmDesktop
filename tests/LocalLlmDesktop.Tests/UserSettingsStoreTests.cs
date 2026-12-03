@@ -532,4 +532,75 @@ public class UserSettingsStoreTests
             Directory.Delete(tempDirectory, recursive: true);
         }
     }
+
+    [Fact]
+    public void Load_returns_vad_settings_when_valid_json_is_provided()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(
+                settingsPath,
+                """
+                {
+                    "vadModelPath": "STT_Models/ggml-silero-v6.2.0.bin",
+                    "vadThreshold": 0.5,
+                    "vadMinSpeechDurationMs": 100,
+                    "vadRequiredSilenceDurationMs": 1500
+                }
+                """);
+
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.Load();
+
+            Assert.Equal(
+                "STT_Models/ggml-silero-v6.2.0.bin",
+                result.VadModelPath);
+            Assert.Equal(0.5f, result.VadThreshold);
+            Assert.Equal(100, result.VadMinSpeechDurationMs);
+            Assert.Equal(1500, result.VadRequiredSilenceDurationMs);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_uses_default_vad_settings_when_not_specified()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            File.WriteAllText(settingsPath, "{}");
+
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.Load();
+
+            Assert.Null(result.VadModelPath);
+            Assert.Equal(0.5f, result.VadThreshold);
+            Assert.Equal(100, result.VadMinSpeechDurationMs);
+            Assert.Equal(1500, result.VadRequiredSilenceDurationMs);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
 }
