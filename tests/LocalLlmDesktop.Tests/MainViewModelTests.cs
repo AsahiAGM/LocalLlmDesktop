@@ -279,6 +279,26 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task Text_input_does_not_generate_voice_response()
+    {
+        var voicevox = new StubVoicevoxService();
+
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voicevoxService: voicevox);
+
+        viewModel.InputText = "テキスト入力のテスト";
+
+        await viewModel.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, voicevox.CallCount);
+        Assert.Equal("待機中", viewModel.VoiceOutputStatus);
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+    }
+
+    [Fact]
     public async Task Voicevox_failure_does_not_fail_chat_response()
     {
         var voiceInput = new StubVoiceInputService();
