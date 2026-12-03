@@ -396,6 +396,104 @@ public class MainViewModelTests
 
         await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
     }
+
+    [Fact]
+    public async Task Switching_to_text_mode_does_not_cancel_voice_response_already_sent()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var chatService = new BlockingChatService();
+        var voicevox = new StubVoicevoxService();
+        var playback = new StubAudioPlaybackService();
+
+        var viewModel = new MainViewModel(
+            chatService,
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox,
+            audioPlaybackService: playback);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        var transcriptionTask =
+            voiceInput.EmitTranscriptionAsync("モード切替テスト");
+
+        await chatService.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await viewModel.SwitchToTextInputCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.IsTextInputMode);
+        Assert.False(viewModel.IsVoiceInputRunning);
+
+        chatService.Response.SetResult("継続された応答");
+
+        try
+        {
+            await transcriptionTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // 音声入力側の待機だけがキャンセルされた場合は正常
+        }
+
+        await viewModel.ShutdownVoiceInputAsync();
+
+        Assert.Equal(1, voicevox.CallCount);
+        Assert.Equal(1, playback.CallCount);
+        Assert.Equal("再生完了", viewModel.VoicePlaybackStatus);
+        Assert.Equal("継続された応答", viewModel.Messages[1].Content);
+    }
+
+    [Fact]
+    public async Task Stopping_voice_input_does_not_cancel_audio_playback()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService();
+        var playback = new BlockingAudioPlaybackService();
+
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox,
+            audioPlaybackService: playback);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        var transcriptionTask =
+            voiceInput.EmitTranscriptionAsync("再生中停止テスト");
+
+        await playback.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsVoiceInputRunning);
+        Assert.False(playback.Completion.Task.IsCompleted);
+
+        playback.Completion.TrySetResult(true);
+
+        try
+        {
+            await transcriptionTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // 音声入力側の待機だけがキャンセルされた場合は正常
+        }
+
+        await viewModel.ShutdownVoiceInputAsync();
+
+        Assert.Equal(1, playback.CallCount);
+        Assert.Equal("再生完了", viewModel.VoicePlaybackStatus);
+    }
+
     // sealed classes
 
     private sealed class StubVoiceInputService : IVoiceInputService
@@ -523,6 +621,27 @@ public class MainViewModelTests
             }
 
             return Task.CompletedTask;
+        }
+    }
+    private sealed class BlockingAudioPlaybackService
+    : IAudioPlaybackService
+    {
+        public int CallCount { get; private set; }
+
+        public TaskCompletionSource<bool> Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task PlayAsync(
+            byte[] audioData,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            Started.TrySetResult(true);
+
+            await Completion.Task.WaitAsync(cancellationToken);
         }
     }
 }

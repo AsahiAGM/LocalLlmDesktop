@@ -149,6 +149,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task SendMessageAsync()
     {
         var userMessage = InputText;
+        var shouldGenerateVoiceResponse = IsVoiceInputMode;
 
         _messageCompletionSource = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,11 +175,10 @@ public partial class MainViewModel : ViewModelBase
                Content = ResponseText 
             });
 
-            if (IsVoiceInputMode)
+            if (shouldGenerateVoiceResponse)
             {
                 await GenerateVoiceResponseAsync(ResponseText);
             }
-
             StatusText = "done.";
         }
         catch (Exception ex)
