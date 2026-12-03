@@ -7,28 +7,46 @@ if (!OperatingSystem.IsWindows())
     return;
 }
 
-var modelPath = Path.GetFullPath(
+var rootDirectory = Directory.GetCurrentDirectory();
+
+var whisperModelPath = Path.GetFullPath(
     Path.Combine(
-        Directory.GetCurrentDirectory(),
+        rootDirectory,
         "STT_Models",
         "ggml-large-v3-turbo.bin"));
 
-if (!File.Exists(modelPath))
+var vadModelPath = Path.GetFullPath(
+    Path.Combine(
+        rootDirectory,
+        "STT_Models",
+        "ggml-silero-v6.2.0.bin"));
+
+if (!File.Exists(whisperModelPath))
 {
-    Console.WriteLine($"ERROR: Whisper model not found: {modelPath}");
+    Console.WriteLine(
+        $"ERROR: Whisper model not found: {whisperModelPath}");
+    return;
+}
+
+if (!File.Exists(vadModelPath))
+{
+    Console.WriteLine(
+        $"ERROR: VAD model not found: {vadModelPath}");
     return;
 }
 
 Console.WriteLine("Initializing WhisperService...");
-Console.WriteLine($"Model: {modelPath}");
+using var whisperService = new WhisperService(whisperModelPath);
 
-using var whisperService = new WhisperService(modelPath);
+Console.WriteLine("Initializing WhisperVadService...");
+using var vadService = new WhisperVadService(
+    vadModelPath,
+    threshold: 0.5f,
+    minSpeechDurationMs: 100);
 
-Console.WriteLine("WhisperService initialized.");
+var recorder = new AudioRecorder(vadService);
 
-var recorder = new AudioRecorder();
-
-Console.WriteLine("Audio Recorder + Whisper Service Probe");
+Console.WriteLine("Audio Recorder + VAD + Whisper Probe");
 
 while (true)
 {
@@ -46,22 +64,10 @@ while (true)
     {
         Console.WriteLine("Recording...");
         Console.WriteLine("Speak into the microphone.");
-        Console.WriteLine("Recording will stop after 1.5 seconds of silence.");
+        Console.WriteLine("Recording stops after 1.5 seconds of silence.");
 
-        var recordingTask = recorder.RecordUntilSilenceAsync(
+        var outputPath = await recorder.RecordUntilSilenceAsync(
             CancellationToken.None);
-
-        while (!recordingTask.IsCompleted)
-        {
-            await Task.Delay(500);
-
-            if (!recordingTask.IsCompleted)
-            {
-                Console.WriteLine($"RMS: {recorder.CurrentRms:F0}");
-            }
-        }
-
-        var outputPath = await recordingTask;
 
         var fileInfo = new FileInfo(outputPath);
 
