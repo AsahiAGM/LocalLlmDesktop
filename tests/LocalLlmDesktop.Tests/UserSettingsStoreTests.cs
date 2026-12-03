@@ -603,4 +603,69 @@ public class UserSettingsStoreTests
             Directory.Delete(tempDirectory, recursive: true);
         }
     }
+    [Fact]
+    public void LoadOrCreate_creates_default_settings_when_file_does_not_exist()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        try
+        {
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.LoadOrCreate();
+
+            Assert.True(File.Exists(settingsPath));
+            Assert.True(result.Exists);
+            Assert.Null(result.Error);
+            Assert.Equal(
+                OllamaEndpointResolver.DefaultBaseUrl,
+                result.OllamaBaseUrl);
+            Assert.Null(result.WhisperModelPath);
+            Assert.Null(result.VadModelPath);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDirectory))
+            {
+                Directory.Delete(tempDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void LoadOrCreate_does_not_overwrite_existing_settings()
+    {
+        var tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            Guid.NewGuid().ToString());
+
+        Directory.CreateDirectory(tempDirectory);
+
+        var settingsPath = Path.Combine(tempDirectory, "settings.json");
+
+        const string originalJson =
+            """{"ollamaBaseUrl":"http://127.0.0.1:11435/"}""";
+
+        try
+        {
+            File.WriteAllText(settingsPath, originalJson);
+
+            var store = new UserSettingsStore(settingsPath);
+
+            var result = store.LoadOrCreate();
+
+            Assert.Equal(
+                "http://127.0.0.1:11435/",
+                result.OllamaBaseUrl);
+            Assert.Equal(originalJson, File.ReadAllText(settingsPath));
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
 }

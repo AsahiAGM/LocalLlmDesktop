@@ -124,6 +124,51 @@ public sealed class UserSettingsStore
         _settingsPath = settingsPath;
     }
 
+    public UserSettingsLoadResult LoadOrCreate()
+    {
+        if (File.Exists(_settingsPath))
+        {
+            return Load();
+        }
+
+        try
+        {
+            var directory = Path.GetDirectoryName(_settingsPath);
+
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var settings = new UserSettings
+            {
+                OllamaBaseUrl = OllamaEndpointResolver.DefaultBaseUrl,
+                WhisperModelPath = null,
+                WhisperLanguage = "ja",
+                VadModelPath =null,
+                VadThreshold = 0.5f,
+                VadMinSpeechDurationMs = 100,
+                VadRequiredSilenceDurationMs = 1500
+            };
+
+            var options = new JsonSerializerOptions(JsonOptions)
+            {
+                WriteIndented = true
+            };
+
+            var json = JsonSerializer.Serialize(settings, options);
+            File.WriteAllText(_settingsPath, json);
+
+            return Load();
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            return UserSettingsLoadResult.Failed(
+                $"ユーザー設定ファイルを作成できません: {_settingsPath}");
+        }
+    }
+
     public UserSettingsLoadResult Load()
     {
         if (!File.Exists(_settingsPath))
