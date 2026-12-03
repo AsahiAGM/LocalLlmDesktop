@@ -6,7 +6,6 @@ using LocalLlmDesktop.Services;
 using LocalLlmDesktop.ViewModels;
 using LocalLlmDesktop.Views;
 using System;
-using System.IO;
 using System.Net.Http;
 
 namespace LocalLlmDesktop;
@@ -65,7 +64,8 @@ public partial class App : Application
                     configurationError: resolution.Error,
                     configurationWarning: resolution.Warning,
                     whisperModelPath: whisperModelPath,
-                    vadModelPath: vadModelPath);
+                    vadModelPath: vadModelPath,
+                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
             }
 
             desktop.MainWindow = new MainWindow
