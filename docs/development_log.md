@@ -17,8 +17,8 @@
 | 19 | 無音検出・自動区切り | 完了 |
 | 20 | 自動送信・チャット統合 | 完了 |
 | 21 | TTS方式選定・導入 | 完了 |
-| 22 | 音声再生・状態管理 | 開発中 |
-| 23 | 音声入出力の統合・仕上げ | 未着手 |
+| 22 | 音声再生・状態管理 | 完了 |
+| 23 | 音声入出力の統合・仕上げ | 次回予定 |
 
 ## 2026-11-26：Ollama接続先の外部設定化と単体テスト環境の整備
 
@@ -1801,6 +1801,223 @@ STEP22では、STEP21で生成できるようになったWAVデータを実際�
 
 STEP23では、再生中のマイク入力停止と、再生終了後の音声入力再開を含む全体統合を行う予定。
 
+# STEP22：音声再生・状態管理（完了）
+
+## 1. 実施結果
+
+**STEP22：完了**
+
+NAudioを使用した音声再生サービスを実装し、VOICEVOXで生成したWAVデータをアプリケーションから再生できるようにした。
+
+MainViewModelに再生処理を統合し、音声合成・音声再生それぞれの状態表示と例外処理を追加した。
+
+単体テストおよび実機検証を実施し、音声入力からWhisperによる認識、Ollamaへの自動送信、VOICEVOXによる音声合成、生成音声の再生までの一連の動作を確認した。
+
+## 2. TASK22-1：音声再生サービスの実装
+
+### 2.1 インターフェースの追加
+
+`Services/IAudioPlaybackService.cs`を追加した。
+
+音声データを受け取り、再生完了まで非同期で待機する契約とした。
+
+```csharp
+Task PlayAsync(
+    byte[] audioData,
+    CancellationToken cancellationToken = default);
+```
+
+### 2.2 再生サービスの実装
+
+`Services/AudioPlaybackService.cs`を追加した。
+
+NAudioの`WaveOut`を使用し、メモリ上のWAVデータを直接再生する方式を採用した。
+
+主な実装内容：
+
+- `byte[]`から`MemoryStream`を生成。
+- `WaveFileReader`でWAVデータを読み込む。
+- `WaveOut`で音声出力を初期化・再生。
+- `PlaybackStopped`イベントで再生終了を検知。
+- `TaskCompletionSource`を使用して非同期処理として待機。
+- `CancellationToken`による再生停止要求に対応。
+- 再生エラーを例外として通知。
+- 再生終了時にリソースをDispose。
+
+nullおよび空データを事前に検証し、不正な入力を拒否する。
+
+Windows専用実装として`SupportedOSPlatform("windows")`を付与した。
+
+### 2.3 単体テスト
+
+`tests/LocalLlmDesktop.Tests/AudioPlaybackServiceTests.cs`を追加した。
+
+| テスト | 確認内容 |
+|---|---|
+| `PlayAsync_throws_when_audio_data_is_null` | nullデータの拒否 |
+| `PlayAsync_throws_when_audio_data_is_empty` | 空データの拒否 |
+| `PlayAsync_cancels_before_playback_starts` | 再生開始前のキャンセル |
+
+TASK22-1完了。
+
+## 3. TASK22-2：MainViewModelへの再生サービス統合
+
+`MainViewModel`に`IAudioPlaybackService`を省略可能なコンストラクター引数として追加した。
+
+主な追加要素：
+
+- `_audioPlaybackService`
+- `VoicePlaybackStatus`
+- `IsVoicePlaybackAvailable`
+
+`GenerateVoiceResponseAsync()`を変更し、VOICEVOXによる音声合成完了後に再生サービスを呼び出す構成とした。
+
+処理順序：
+
+1. VOICEVOXによる音声合成。
+2. 生成されたWAVデータの取得。
+3. `VoiceOutputStatus`を更新。
+4. `VoicePlaybackStatus`を「再生中」に更新。
+5. `IAudioPlaybackService.PlayAsync()`を実行。
+6. 再生完了後に「再生完了」へ更新。
+
+音声合成と音声再生の例外処理を分離した。
+
+これにより、音声合成または音声再生に失敗しても、Ollamaのチャット応答は維持される。
+
+### App側の統合
+
+`App.axaml.cs`でWindows環境の場合に`AudioPlaybackService`を生成し、MainViewModelへ注入するよう変更した。
+
+Ollama接続成功時・失敗時の両方で同じ再生サービスを渡す。
+
+TASK22-2完了。
+
+## 4. TASK22-3：再生状態のUI表示
+
+`MainViewModel`に`VoicePlaybackStatus`を追加し、`Views/MainWindow.axaml`に表示を追加した。
+
+音声入力モードで以下の状態を確認できる。
+
+| 状態 | 表示例 |
+|---|---|
+| 初期状態 | 待機中 |
+| 再生中 | 再生中 |
+| 正常終了 | 再生完了 |
+| 再生失敗 | 再生エラー |
+| サービス未利用 | 音声再生を利用できません |
+
+音声入力・音声合成・音声再生の各状態を個別に表示する構成とした。
+
+なお、独立した再生停止ボタンや再生中断用UIは今回の実装対象外とした。
+
+TASK22-3完了。
+
+## 5. TASK22-4：再生処理の単体テスト
+
+`tests/LocalLlmDesktop.Tests/MainViewModelTests.cs`に以下のテストを追加した。
+
+- `Voice_response_is_played_after_synthesis`
+- `Playback_failure_does_not_fail_chat_response`
+
+確認内容：
+
+- VOICEVOXの音声合成後に再生サービスが呼び出される。
+- VOICEVOXが生成した音声データが再生サービスへ渡される。
+- 再生成功時に`VoicePlaybackStatus`が「再生完了」になる。
+- 再生失敗時に「再生エラー」が表示される。
+- 再生失敗時もチャット応答が維持される。
+- チャットのステータスが正常終了を示す`done.`になる。
+
+実際の音声出力装置には依存せず、スタブを使用してViewModelの状態遷移を検証した。
+
+TASK22-4完了。
+
+## 6. TASK22-5：実機検証・最終レビュー
+
+### 6.1 実機検証
+
+VOICEVOX ENGINEを起動した状態でアプリケーションを実行し、音声入力から音声再生までの一連の動作を確認した。
+
+| テスト項目 | 結果 |
+|---|---|
+| マイクによる音声入力 | 成功 |
+| Whisperによる日本語認識 | 成功 |
+| Ollamaへの自動送信 | 成功 |
+| Ollamaからの回答取得 | 成功 |
+| VOICEVOXによる音声合成 | 成功 |
+| 生成された音声の実機再生 | 成功 |
+| 再生状態のUI表示 | 成功 |
+| 読み上げ音声の誤送信 | 発生せず |
+
+Ollamaが生成した回答文が実際に読み上げられることを確認した。
+
+また、読み上げ音声がマイク経由で次の入力として誤送信されないことも確認した。
+
+### 6.2 テスト・ビルド結果
+
+| 検証 | 結果 |
+|---|---:|
+| Debugテスト | 86/86 成功 |
+| Releaseテスト | 88/88 成功 |
+| Releaseビルド | 成功 |
+| コンパイラ警告 | 0件 |
+| コンパイルエラー | 0件 |
+
+### 6.3 GitHubへの反映・レビュー
+
+- Repository：`AsahiAGM/LocalLlmDesktop`
+- Branch：`ai_driven_dev`
+- Commit：`f2dbe6700ba863ab3387be5d26ca0bce17b23610`
+- Commit message：`task22 audiooutputservice integration finish`
+
+Push後にGitHubの最新版を取得し、再生サービス、ViewModel統合、App側の注入、UI、単体テストを確認した。
+
+STEP22を完了として問題ないことを確認した。
+
+TASK22-5完了。
+
+## 7. STEP22全体の評価
+
+**STEP22：完了**
+
+| TASK | 内容 | 状態 |
+|---|---|---|
+| 22-1 | 音声再生サービスの実装 | 完了 |
+| 22-2 | MainViewModelへの統合 | 完了 |
+| 22-3 | 再生状態のUI表示 | 完了 |
+| 22-4 | 再生処理の単体テスト | 完了 |
+| 22-5 | 実機検証・最終レビュー | 完了 |
+
+STEP22では、STEP21で生成可能になったWAVデータをアプリケーションから実際に再生する機能を実装した。
+
+音声入力からWhisper、Ollama、VOICEVOX、NAudioによる音声再生までの一連の処理が実機で正常に動作することを確認した。
+
+また、読み上げ音声が次の入力として誤送信されないことも実機で確認した。
+
+## 8. 残課題・留意事項
+
+1. 再生サービス単体の再生中キャンセルについては、実機・単体テストともに詳細な検証が未実施。
+2. 再生停止専用のUIは未実装。
+3. 再生中のマイク入力制御は、現在の処理順序によって誤送信が発生しないことを実機確認したが、明示的な入力排他制御としては未整理。
+4. アプリケーション終了時は進行中のチャット処理を待つ構成だが、再生処理単体の停止・終了管理は今後の改善対象。
+
+## 9. 次工程：STEP23 音声入出力の統合・仕上げ
+
+STEP23では、音声入力・音声合成・音声再生の一連の処理を統合し、状態管理と終了処理を仕上げる。
+
+予定内容：
+
+1. 再生中のマイク入力制御の明確化。
+2. 再生終了後の音声入力再開動作の確認。
+3. 音声入力・音声合成・音声再生の状態遷移の整理。
+4. 再生停止・キャンセル処理の検証と必要な実装。
+5. アプリケーション終了時の音声関連リソース管理の確認。
+6. 正常系・異常系の統合テスト。
+7. Debug/ReleaseテストおよびReleaseビルド。
+8. 実機での最終検証。
+9. GitHubへのPushと最終レビュー。
+
 ## 更新履歴
 
 | 日付 | 内容 |
@@ -1812,3 +2029,4 @@ STEP23では、再生中のマイク入力停止と、再生終了後の音声�
 | 2026-12-03 | STEP19完了：Silero VAD採用、無音検出による自動録音停止、VAD設定のJSON化、実機での連続録音・Whisper認識確認、単体テスト58件成功 |
 | 2026-12-03 | STEP20完了：Whisper/VAD初期化、音声入力の自動送信、停止・終了処理の堅牢化、Debug75/75・Release77/77成功、実機確認完了 |
 | 2026-12-03 | STEP21完了：VOICEVOX ENGINE採用、ライセンス確認、API単体検証、文章長別性能検証、.NET統合、Debug81/81・Release83/83成功、実機で正常系・異常系確認、GitHubレビュー完了 |
+| 2026-12-03 | STEP22完了：NAudioによる音声再生サービス実装、MainViewModel統合、再生状態UI追加、単体テストDebug86/86・Release88/88成功、実機で音声再生と誤送信なしを確認、GitHubレビュー完了 |

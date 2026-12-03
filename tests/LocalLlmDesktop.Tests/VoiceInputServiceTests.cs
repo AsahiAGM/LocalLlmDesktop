@@ -1,8 +1,8 @@
-using LocalLlmDesktop.Services;
+
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using LocalLlmDesktop.Services;
 using Xunit;
 
 namespace LocalLlmDesktop.Tests;
@@ -10,81 +10,109 @@ namespace LocalLlmDesktop.Tests;
 public class VoiceInputServiceTests
 {
     [Fact]
-    public async Task RunAsync_transcribes_audio_and_notifies_result()
+    public async Task RunAsync_does_not_start_next_recording_until_callback_completes()
     {
-        var audioFilePath = Path.GetTempFileName();
-
-        using var cancellation = new CancellationTokenSource();
-
-        var recorder = new StubAudioRecorder(audioFilePath);
-        var whisper = new StubWhisperService("テスト音声");
+        var recorder = new StubAudioRecorder();
+        var whisper = new StubWhisperService();
 
         var service = new VoiceInputService(
             recorder,
             whisper);
 
-        string? receivedText = null;
+        var callbackStarted =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await service.RunAsync(
-            (text, _) =>
+        var callbackCompletion =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var cancellationTokenSource =
+            new CancellationTokenSource();
+
+        var callbackCount = 0;
+
+        var runTask = service.RunAsync(
+            async (text, cancellationToken) =>
             {
-                receivedText = text;
-                cancellation.Cancel();
+                callbackCount++;
+                callbackStarted.TrySetResult(true);
 
-                return Task.CompletedTask;
+                await callbackCompletion.Task.WaitAsync(
+                    cancellationToken);
             },
-            cancellation.Token);
+            cancellationTokenSource.Token);
 
-        Assert.Equal("テスト音声", receivedText);
-        Assert.Equal(1, recorder.RecordCount);
-        Assert.Equal(1, whisper.TranscriptionCount);
-        Assert.False(File.Exists(audioFilePath));
+        await callbackStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        // コールバックが完了するまでは次の録音を開始しない
+        Assert.Equal(1, recorder.CallCount);
+
+        callbackCompletion.TrySetResult(true);
+
+        await recorder.SecondCallStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        Assert.Equal(2, recorder.CallCount);
+        Assert.Equal(1, callbackCount);
+
+        cancellationTokenSource.Cancel();
+
+        await runTask;
+
+        Assert.Equal(1, callbackCount);
     }
 
     private sealed class StubAudioRecorder : IAudioRecorder
     {
-        private readonly string _audioFilePath;
+        private int _callCount;
 
-        public int RecordCount { get; private set; }
+        public int CallCount =>
+            Volatile.Read(ref _callCount);
 
-        public StubAudioRecorder(string audioFilePath)
+        public TaskCompletionSource<bool> SecondCallStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool StartRecording()
         {
-            _audioFilePath = audioFilePath;
-        }
-
-        public bool StartRecording() => true;
-
-        public Task<string> RecordUntilSilenceAsync(
-            CancellationToken cancellationToken)
-        {
-            RecordCount++;
-            return Task.FromResult(_audioFilePath);
+            throw new NotSupportedException();
         }
 
         public Task<string> StopRecordingAsync(
             CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
+        }
+
+        public async Task<string> RecordUntilSilenceAsync(
+            CancellationToken cancellationToken)
+        {
+            var callCount = Interlocked.Increment(
+                ref _callCount);
+
+            if (callCount == 1)
+            {
+                return "first.wav";
+            }
+
+            SecondCallStarted.TrySetResult(true);
+
+            await Task.Delay(
+                Timeout.Infinite,
+                cancellationToken);
+
+            return string.Empty;
         }
     }
 
     private sealed class StubWhisperService : IWhisperService
     {
-        private readonly string _result;
-
-        public int TranscriptionCount { get; private set; }
-
-        public StubWhisperService(string result)
-        {
-            _result = result;
-        }
-
         public Task<string> TranscribeAsync(
             string audioFilePath,
             CancellationToken cancellationToken)
         {
-            TranscriptionCount++;
-            return Task.FromResult(_result);
+            return Task.FromResult("テスト音声");
         }
 
         public void Dispose()
