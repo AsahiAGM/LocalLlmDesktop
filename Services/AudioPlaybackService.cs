@@ -10,6 +10,19 @@ namespace LocalLlmDesktop.Services;
 [SupportedOSPlatform("windows")]
 public class AudioPlaybackService : IAudioPlaybackService
 {
+    private readonly Func<IWavePlayer> _outputFactory;
+
+    public AudioPlaybackService()
+        : this(() => new WaveOut())
+    {
+    }
+
+    public AudioPlaybackService(Func<IWavePlayer> outputFactory)
+    {
+        ArgumentNullException.ThrowIfNull(outputFactory);
+        _outputFactory = outputFactory;
+    }
+
     public async Task PlayAsync(
         byte[] audioData,
         CancellationToken cancellationToken = default)
@@ -30,7 +43,7 @@ public class AudioPlaybackService : IAudioPlaybackService
             writable: false);
 
         using var reader = new WaveFileReader(stream);
-        using var output = new WaveOut();
+        using var output = _outputFactory();
 
         var playbackStopped =
             new TaskCompletionSource<Exception?>(
@@ -45,7 +58,20 @@ public class AudioPlaybackService : IAudioPlaybackService
         output.Play();
 
         using var cancellationRegistration =
-            cancellationToken.Register(() => output.Stop());
+            cancellationToken.Register(() =>
+            {
+                try
+                {
+                    output.Stop();
+                }
+                catch (Exception exception)
+                {
+                    playbackStopped.TrySetException(
+                        new InvalidOperationException(
+                            "Failed to stop audio playback.",
+                            exception));
+                }
+            });
 
         var playbackError = await playbackStopped.Task
             .ConfigureAwait(false);

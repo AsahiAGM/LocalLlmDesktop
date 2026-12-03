@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LocalLlmDesktop.Services;
 using Xunit;
+using NAudio.Wave;
 
 namespace LocalLlmDesktop.Tests;
 
@@ -42,5 +43,150 @@ public class AudioPlaybackServiceTests
             () => service.PlayAsync(
                 [1, 2, 3, 4],
                 cancellationTokenSource.Token));
+    }
+    [Fact]
+    public async Task PlayAsync_cancels_during_playback()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var cancellationTokenSource =
+            new CancellationTokenSource();
+
+        var playTask = service.PlayAsync(
+            CreateTestWaveData(),
+            cancellationTokenSource.Token);
+
+        await cancellationTokenSource.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => playTask);
+
+        Assert.Equal(1, player.StopCallCount);
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_stop_fails_during_cancellation()
+    {
+        var expectedException = new InvalidOperationException(
+            "Simulated Stop failure.");
+
+        var player = new FakeWavePlayer
+        {
+            StopException = expectedException
+        };
+
+        var service = new AudioPlaybackService(() => player);
+
+        using var cancellationTokenSource =
+            new CancellationTokenSource();
+
+        var playTask = service.PlayAsync(
+            CreateTestWaveData(),
+            cancellationTokenSource.Token);
+
+        await cancellationTokenSource.CancelAsync();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => playTask);
+
+        Assert.Equal(
+            "Failed to stop audio playback.",
+            exception.Message);
+
+        Assert.Same(expectedException, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_playback_stopped_with_error()
+    {
+        var expectedException = new InvalidOperationException(
+            "Simulated playback failure.");
+
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        var playTask = service.PlayAsync(CreateTestWaveData());
+
+        player.Complete(expectedException);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => playTask);
+
+        Assert.Equal(
+            "Audio playback failed.",
+            exception.Message);
+
+        Assert.Same(expectedException, exception.InnerException);
+    }
+
+    private static byte[] CreateTestWaveData()
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new WaveFileWriter(
+            stream,
+            new WaveFormat(16000, 16, 1)))
+        {
+            writer.Write(new byte[320]);
+        }
+
+        return stream.ToArray();
+    }
+
+    private sealed class FakeWavePlayer : IWavePlayer
+    {
+        public int StopCallCount { get; private set; }
+
+        public Exception? StopException { get; init; }
+
+        public PlaybackState PlaybackState { get; private set; }
+
+        public float Volume { get; set; } = 1.0f;
+
+        public WaveFormat OutputWaveFormat =>
+            WaveFormat.CreateIeeeFloatWaveFormat(16000, 1);
+
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped;
+
+        public void Init(IWaveProvider waveProvider)
+        {
+        }
+
+        public void Play()
+        {
+            PlaybackState = PlaybackState.Playing;
+        }
+
+        public void Pause()
+        {
+            PlaybackState = PlaybackState.Paused;
+        }
+
+        public void Stop()
+        {
+            StopCallCount++;
+
+            if (StopException is not null)
+            {
+                throw StopException;
+            }
+
+            PlaybackState = PlaybackState.Stopped;
+            Complete();
+        }
+
+        public void Complete(Exception? exception = null)
+        {
+            PlaybackState = PlaybackState.Stopped;
+
+            PlaybackStopped?.Invoke(
+                this,
+                new StoppedEventArgs(exception));
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
