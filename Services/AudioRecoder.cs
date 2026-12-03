@@ -106,6 +106,9 @@ public class AudioRecorder : IAudioRecorder
 
                 waveIn.StartRecording();
 
+                _processingTask = Task.Run(
+                    ProcessAudioQueueAsync);
+
                 return true;
             }
             catch (Exception ex)
@@ -205,6 +208,18 @@ public class AudioRecorder : IAudioRecorder
             {
                 _audioQueue?.Writer.TryComplete(ex);
                 Cleanup();
+            }
+
+            if (processingTask is not null)
+            {
+                try
+                {
+                    await processingTask.ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Preserve the original recording stop error.
+                }
             }
 
             TryDeleteFile(outputPath);

@@ -494,6 +494,54 @@ public class MainViewModelTests
         Assert.Equal("再生完了", viewModel.VoicePlaybackStatus);
     }
 
+    [Fact]
+    public async Task Shutdown_waits_for_in_progress_audio_playback()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService();
+        var playback = new BlockingAudioPlaybackService();
+
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox,
+            audioPlaybackService: playback);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        var transcriptionTask =
+            voiceInput.EmitTranscriptionAsync("終了処理テスト");
+
+        await playback.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        var shutdownTask = viewModel.ShutdownVoiceInputAsync();
+
+        // 再生が完了していないため、終了処理も完了してはならない。
+        Assert.False(shutdownTask.IsCompleted);
+
+        playback.Completion.TrySetResult(true);
+
+        await shutdownTask;
+
+        try
+        {
+            await transcriptionTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // 音声入力側の待機だけがキャンセルされた場合は正常。
+        }
+
+        Assert.Equal(1, playback.CallCount);
+        Assert.Equal("再生完了", viewModel.VoicePlaybackStatus);
+        Assert.False(viewModel.IsVoiceInputRunning);
+    }
+
     // sealed classes
 
     private sealed class StubVoiceInputService : IVoiceInputService
