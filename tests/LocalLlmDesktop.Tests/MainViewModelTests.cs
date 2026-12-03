@@ -79,6 +79,112 @@ public class MainViewModelTests
         Assert.Equal(2, viewModel.Messages.Count);
     }
 
+    [Fact]
+    public async Task Switching_to_voice_mode_does_not_start_voice_input()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+
+        Assert.True(viewModel.IsVoiceInputMode);
+        Assert.False(viewModel.IsTextInputMode);
+        Assert.Equal(0, voiceInput.RunCount);
+        Assert.True(viewModel.StartVoiceInputCommand.CanExecute(null));
+
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        Assert.Equal(1, voiceInput.RunCount);
+        Assert.True(viewModel.IsVoiceInputRunning);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsVoiceInputRunning);
+    }
+
+    [Fact]
+    public async Task Voice_transcription_is_sent_through_chat_service()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var chatService = new RecordingChatService();
+
+        var viewModel = new MainViewModel(
+            chatService,
+            voiceInputService: voiceInput);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await voiceInput.EmitTranscriptionAsync("音声入力のテスト");
+
+        // ChatServiceには送信時点のユーザーメッセージだけが渡される
+        Assert.Single(chatService.ReceivedMessages);
+        Assert.Equal("user", chatService.ReceivedMessages[0].Role);
+        Assert.Equal("音声入力のテスト", chatService.ReceivedMessages[0].Content);
+
+        // assistantの応答はMainViewModelのMessagesに追加される
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("user", viewModel.Messages[0].Role);
+        Assert.Equal("音声入力のテスト", viewModel.Messages[0].Content);
+        Assert.Equal("assistant", viewModel.Messages[1].Role);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+
+        Assert.Equal("発話待機中", viewModel.VoiceInputStatus);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public async Task Stop_voice_input_cancels_and_waits_for_service()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+
+        Assert.True(voiceInput.CancellationRequested);
+        Assert.False(viewModel.IsVoiceInputRunning);
+        Assert.Equal("停止しました", viewModel.VoiceInputStatus);
+    }
+
+    [Fact]
+    public async Task Switching_to_text_mode_waits_for_voice_input_to_stop()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await viewModel.SwitchToTextInputCommand.ExecuteAsync(null);
+
+        Assert.True(voiceInput.CancellationRequested);
+        Assert.False(viewModel.IsVoiceInputRunning);
+        Assert.False(viewModel.IsVoiceInputMode);
+        Assert.True(viewModel.IsTextInputMode);
+    }
+
     private sealed class StubChatService : IChatService
     {
         public Task<string> GenerateResponseAsync(
@@ -86,6 +192,136 @@ public class MainViewModelTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult("Test response");
+        }
+    }
+
+    [Fact]
+    public async Task Stopping_voice_input_does_not_cancel_chat_response()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var chatService = new BlockingChatService();
+
+        var viewModel = new MainViewModel(
+            chatService,
+            voiceInputService: voiceInput);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        var transcriptionTask =
+            voiceInput.EmitTranscriptionAsync("停止テスト");
+
+        await chatService.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        // 音声入力だけを停止する
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+
+        Assert.False(viewModel.IsVoiceInputRunning);
+
+        // Ollamaの応答はまだ返していない
+        Assert.False(chatService.Response.Task.IsCompleted);
+
+        // Ollamaの応答を返す
+        chatService.Response.SetResult("継続された応答");
+
+        try
+        {
+            await transcriptionTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // 音声入力側の待機だけがキャンセルされた場合は正常
+        }
+
+        // チャット処理の完了を待つ
+        await viewModel.ShutdownVoiceInputAsync();
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("停止テスト", viewModel.Messages[0].Content);
+        Assert.Equal("継続された応答", viewModel.Messages[1].Content);
+    }
+
+    private sealed class StubVoiceInputService : IVoiceInputService
+    {
+        private readonly TaskCompletionSource<bool> _completion =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private Func<string, CancellationToken, Task>? _onTranscription;
+        private CancellationToken _cancellationToken;
+
+        public int RunCount { get; private set; }
+
+        public bool CancellationRequested { get; private set; }
+
+        public TaskCompletionSource<bool> Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task RunAsync(
+            Func<string, CancellationToken, Task> onTranscription,
+            CancellationToken cancellationToken)
+        {
+            RunCount++;
+            _onTranscription = onTranscription;
+            _cancellationToken = cancellationToken;
+            Started.TrySetResult(true);
+
+            try
+            {
+                await _completion.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                CancellationRequested = true;
+                throw;
+            }
+        }
+
+        public Task EmitTranscriptionAsync(string text)
+        {
+            if (_onTranscription is null)
+            {
+                throw new InvalidOperationException(
+                    "Voice input has not started.");
+            }
+
+            return _onTranscription(text, _cancellationToken);
+        }
+    }
+
+    private sealed class RecordingChatService : IChatService
+    {
+        public List<ChatMessage> ReceivedMessages { get; } = new();
+
+        public Task<string> GenerateResponseAsync(
+            IReadOnlyList<ChatMessage> messages,
+            CancellationToken cancellationToken = default)
+        {
+            ReceivedMessages.Clear();
+            ReceivedMessages.AddRange(messages);
+
+            return Task.FromResult("Test response");
+        }
+    }
+
+    private sealed class BlockingChatService : IChatService
+    {
+        public TaskCompletionSource<bool> Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<string> Response { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string> GenerateResponseAsync(
+            IReadOnlyList<ChatMessage> messages,
+            CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult(true);
+            return Response.Task;
         }
     }
 }

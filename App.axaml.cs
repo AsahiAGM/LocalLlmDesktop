@@ -118,18 +118,29 @@ public partial class App : Application
 
             mainWindow.Closing += async (_, e) =>
             {
-                if (isClosingAfterVoiceShutdown ||
-                    !viewModel.IsVoiceInputRunning)
+                if (isClosingAfterVoiceShutdown)
                 {
                     return;
                 }
 
+                // 音声入力の有無にかかわらず、終了処理を待つ
                 e.Cancel = true;
                 isClosingAfterVoiceShutdown = true;
 
-                await viewModel.ShutdownVoiceInputAsync();
-
-                mainWindow.Close();
+                try
+                {
+                    await viewModel.ShutdownVoiceInputAsync();
+                }
+                catch (Exception ex)
+                {
+                    // 終了処理で例外が発生してもウィンドウを閉じられるようにする
+                    Console.Error.WriteLine(
+                        $"Application shutdown error: {ex}");
+                }
+                finally
+                {
+                    mainWindow.Close();
+                }
             };
 
             desktop.Exit += (_, _) =>

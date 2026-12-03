@@ -24,8 +24,9 @@ public partial class MainViewModel : ViewModelBase
     private readonly IVoiceInputService? _voiceInputService;
     private CancellationTokenSource? _voiceInputCancellationTokenSource;
     private Task? _voiceInputTask;
+    private TaskCompletionSource<bool>? _messageCompletionSource;
 
-        [ObservableProperty]
+    [ObservableProperty]
     private string _inputText = string.Empty;
 
     [ObservableProperty]
@@ -117,6 +118,9 @@ public partial class MainViewModel : ViewModelBase
     {
         var userMessage = InputText;
 
+        _messageCompletionSource = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
         IsBusy = true;
         StatusText = "Generating...";
 
@@ -148,6 +152,8 @@ public partial class MainViewModel : ViewModelBase
         finally
         {
             IsBusy = false;
+            _messageCompletionSource?.TrySetResult(true);
+            _messageCompletionSource = null;
         }
     }
     private bool CanStartVoiceInput()
@@ -216,7 +222,19 @@ public partial class MainViewModel : ViewModelBase
         InputText = transcription;
         VoiceInputStatus = "送信中";
 
-        await SendMessageAsync();
+        var sendTask = SendMessageAsync();
+
+        try
+        {
+            await sendTask.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            // 音声入力だけを停止する。
+            // SendMessageAsync自体はキャンセルせず、応答処理を継続する。
+            throw;
+        }
 
         if (!cancellationToken.IsCancellationRequested)
         {
@@ -264,8 +282,15 @@ public partial class MainViewModel : ViewModelBase
         IsVoiceInputMode = false;
     }
 
-    public Task ShutdownVoiceInputAsync()
+    public async Task ShutdownVoiceInputAsync()
     {
-        return StopVoiceInputCoreAsync();
+        await StopVoiceInputCoreAsync();
+
+        var messageTask = _messageCompletionSource?.Task;
+
+        if (messageTask is not null)
+        {
+            await messageTask;
+        }
     }
 }
