@@ -62,7 +62,12 @@ public partial class App : Application
             : [];
         var environmentValue = Environment.GetEnvironmentVariable(
             OllamaEndpointResolver.EnvironmentVariableName);
-        var settings = new UserSettingsStore().Load();
-        return OllamaEndpointResolver.Resolve(args, environmentValue, settings);
+        var settingsStore = new UserSettingsStore();
+        var settings = settingsStore.LoadOrCreate();
+
+        return OllamaEndpointResolver.Resolve(
+            args,
+            environmentValue,
+            settings);
     }
 }

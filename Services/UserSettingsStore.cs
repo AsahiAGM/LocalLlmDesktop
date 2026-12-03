@@ -113,7 +113,7 @@ public sealed class UserSettingsStore
     };
 
     private readonly string _settingsPath;
-
+    public string SettingsFilePath => _settingsPath;
     public UserSettingsStore()
         : this(GetDefaultSettingsPath())
     {
