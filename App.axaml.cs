@@ -13,6 +13,7 @@ namespace LocalLlmDesktop;
 public partial class App : Application
 {
     private HttpClient? _httpClient;
+    private VoiceServiceInitializationResult? _voiceServiceInitializationResult;
 
     public override void Initialize()
     {
@@ -41,6 +42,26 @@ public partial class App : Application
                     whisperModelPath,
                     vadModelPath);
 
+            _voiceServiceInitializationResult =
+                VoiceServiceInitializer.Initialize(
+                    whisperModelPath,
+                    settings.WhisperLanguage,
+                    vadModelPath,
+                    settings.VadThreshold,
+                    settings.VadMinSpeechDurationMs);
+
+            var configurationWarning = resolution.Warning;
+
+            if (!string.IsNullOrWhiteSpace(
+                _voiceServiceInitializationResult.Error))
+            {
+                configurationWarning =
+                    string.IsNullOrWhiteSpace(configurationWarning)
+                        ? _voiceServiceInitializationResult.Error
+                        : $"{configurationWarning}{Environment.NewLine}" +
+                        _voiceServiceInitializationResult.Error;
+            }
+
             IChatService chatService;
             MainViewModel viewModel;
 
@@ -50,11 +71,21 @@ public partial class App : Application
                 chatService = new OllamaService(_httpClient);
                 viewModel = new MainViewModel(
                     chatService,
-                    configurationWarning: resolution.Warning,
+                    configurationWarning: configurationWarning,
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
-                desktop.Exit += (_, _) => _httpClient.Dispose();
+                desktop.Exit += (_, _) =>
+                {
+                    try
+                    {
+                        _voiceServiceInitializationResult?.Dispose();
+                    }
+                    finally
+                    {
+                        _httpClient?.Dispose();
+                    }
+                };
             }
             else
             {
@@ -62,11 +93,23 @@ public partial class App : Application
                 viewModel = new MainViewModel(
                     chatService,
                     configurationError: resolution.Error,
-                    configurationWarning: resolution.Warning,
+                    configurationWarning: configurationWarning,
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
             }
+
+            desktop.Exit += (_, _) =>
+            {
+                try
+                {
+                    _voiceServiceInitializationResult?.Dispose();
+                }
+                finally
+                {
+                    _httpClient?.Dispose();
+                }
+            };
 
             desktop.MainWindow = new MainWindow
             {
