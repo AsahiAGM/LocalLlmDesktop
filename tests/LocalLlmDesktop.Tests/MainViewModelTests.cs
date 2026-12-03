@@ -1,6 +1,8 @@
 using LocalLlmDesktop.Models;
 using LocalLlmDesktop.Services;
 using LocalLlmDesktop.ViewModels;
+using System;
+using System.Net.Http;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -245,6 +247,70 @@ public class MainViewModelTests
         Assert.Equal("継続された応答", viewModel.Messages[1].Content);
     }
 
+    [Fact]
+    public async Task Voice_transcription_generates_audio_after_chat_response()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService();
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox);
+
+        byte[]? generatedAudio = null;
+        viewModel.AudioGenerated += audio => generatedAudio = audio;
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await voiceInput.EmitTranscriptionAsync("音声合成のテスト");
+
+        Assert.Equal(1, voicevox.CallCount);
+        Assert.Equal(voicevox.AudioData, generatedAudio);
+        Assert.Equal("音声データ生成完了", viewModel.VoiceOutputStatus);
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public async Task Voicevox_failure_does_not_fail_chat_response()
+    {
+        var voiceInput = new StubVoiceInputService();
+        var voicevox = new StubVoicevoxService
+        {
+            ExceptionToThrow = new HttpRequestException("接続できません")
+        };
+
+        var viewModel = new MainViewModel(
+            new StubChatService(),
+            voiceInputService: voiceInput,
+            voicevoxService: voicevox);
+
+        viewModel.SwitchToVoiceInputCommand.Execute(null);
+        viewModel.StartVoiceInputCommand.Execute(null);
+
+        await voiceInput.Started.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        await voiceInput.EmitTranscriptionAsync("接続失敗のテスト");
+
+        Assert.Equal(2, viewModel.Messages.Count);
+        Assert.Equal("Test response", viewModel.Messages[1].Content);
+        Assert.Contains("音声合成エラー", viewModel.VoiceOutputStatus);
+        Assert.Equal("done.", viewModel.StatusText);
+
+        await viewModel.StopVoiceInputCommand.ExecuteAsync(null);
+    }
+
+
+    // sealed classes
+
     private sealed class StubVoiceInputService : IVoiceInputService
     {
         private readonly TaskCompletionSource<bool> _completion =
@@ -322,6 +388,29 @@ public class MainViewModelTests
         {
             Started.TrySetResult(true);
             return Response.Task;
+        }
+    }
+
+    private sealed class StubVoicevoxService : IVoicevoxService
+    {
+        public int CallCount { get; private set; }
+
+        public byte[] AudioData { get; } = [1, 2, 3, 4];
+
+        public Exception? ExceptionToThrow { get; init; }
+
+        public Task<byte[]> SynthesizeAsync(
+            string text,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+
+            if (ExceptionToThrow is not null)
+            {
+                throw ExceptionToThrow;
+            }
+
+            return Task.FromResult(AudioData);
         }
     }
 }

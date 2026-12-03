@@ -50,6 +50,17 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _voiceInputStatus = "待機中";
 
+    private readonly IVoicevoxService? _voicevoxService;
+
+    [ObservableProperty]
+    private string _voiceOutputStatus = "待機中";
+
+    public bool IsVoiceOutputAvailable =>
+        _voicevoxService is not null;
+
+    // STEP22で再生サービスを接続するための通知
+    public event Action<byte[]>? AudioGenerated;
+
     public bool IsVoiceInputAvailable =>
         _voiceInputService is not null;
 
@@ -60,13 +71,21 @@ public partial class MainViewModel : ViewModelBase
         string? whisperModelPath = null,
         string? vadModelPath = null,
         bool areVoiceModelFilesAvailable = false,
-        IVoiceInputService? voiceInputService = null)
+        IVoiceInputService? voiceInputService = null,
+        IVoicevoxService? voicevoxService = null)
     {
         _chatService = chatService;
         _voiceInputService = voiceInputService;
+        _voicevoxService = voicevoxService;
+
         VoiceInputStatus = voiceInputService is null
-        ? "音声入力を利用できません"
-        : "待機中";
+            ? "音声入力を利用できません"
+            : "待機中";
+
+        VoiceOutputStatus = voicevoxService is null
+            ? "音声合成を利用できません"
+            : "待機中";
+            
         WhisperModelPath = whisperModelPath;
         VadModelPath = vadModelPath;
         AreVoiceModelFilesAvailable = areVoiceModelFilesAvailable;
@@ -142,6 +161,11 @@ public partial class MainViewModel : ViewModelBase
                Content = ResponseText 
             });
 
+            if (IsVoiceInputMode)
+            {
+                await GenerateVoiceResponseAsync(ResponseText);
+            }
+
             StatusText = "done.";
         }
         catch (Exception ex)
@@ -154,6 +178,31 @@ public partial class MainViewModel : ViewModelBase
             IsBusy = false;
             _messageCompletionSource?.TrySetResult(true);
             _messageCompletionSource = null;
+        }
+    }
+
+    private async Task GenerateVoiceResponseAsync(string text)
+    {
+        if (_voicevoxService is null)
+        {
+            VoiceOutputStatus = "音声合成を利用できません";
+            return;
+        }
+
+        VoiceOutputStatus = "音声合成中";
+
+        try
+        {
+            var audioData = await _voicevoxService.SynthesizeAsync(text);
+
+            AudioGenerated?.Invoke(audioData);
+
+            VoiceOutputStatus = "音声データ生成完了";
+        }
+        catch (Exception ex)
+        {
+            // TTSの失敗でチャット応答を失敗扱いにしない
+            VoiceOutputStatus = $"音声合成エラー: {ex.Message}";
         }
     }
     private bool CanStartVoiceInput()

@@ -59,6 +59,8 @@
 
         <TextBlock Text="{Binding VoiceInputStatus}"
                    TextWrapping="Wrap" />
+        <TextBlock Text="{Binding VoiceOutputStatus}"
+                   TextWrapping="Wrap" />
     </StackPanel>
 
     <TextBlock Text="{Binding ConfigurationWarning}"

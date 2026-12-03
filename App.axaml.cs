@@ -13,6 +13,7 @@ namespace LocalLlmDesktop;
 public partial class App : Application
 {
     private HttpClient? _httpClient;
+    private HttpClient? _voicevoxHttpClient;
     private VoiceServiceInitializationResult? _voiceServiceInitializationResult;
 
     public override void Initialize()
@@ -26,6 +27,16 @@ public partial class App : Application
         {
             var settingsStore = new UserSettingsStore();
             var settings = settingsStore.LoadOrCreate();
+
+            _voicevoxHttpClient = new HttpClient
+            {
+                BaseAddress = new Uri("http://127.0.0.1:50021/"),
+                Timeout = TimeSpan.FromSeconds(60)
+            };
+
+            IVoicevoxService voicevoxService = new VoicevoxService(
+                _voicevoxHttpClient,
+                speakerId: 8);// キャラクターの指定箇所。VOICEVOXのAPIのJSONを参照
 
             var resolution = ResolveOllamaEndpoint(settings);
 
@@ -94,7 +105,8 @@ public partial class App : Application
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
-                    voiceInputService: voiceInputService);
+                    voiceInputService: voiceInputService,
+                    voicevoxService: voicevoxService);
             }
             else
             {
@@ -106,7 +118,8 @@ public partial class App : Application
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
-                    voiceInputService: voiceInputService);
+                    voiceInputService: voiceInputService,
+                    voicevoxService: voicevoxService);
             }
 
             var mainWindow = new MainWindow
@@ -151,7 +164,14 @@ public partial class App : Application
                 }
                 finally
                 {
-                    _httpClient?.Dispose();
+                    try
+                    {
+                        _httpClient?.Dispose();
+                    }
+                    finally
+                    {
+                        _voicevoxHttpClient?.Dispose();
+                    }
                 }
             };
 
