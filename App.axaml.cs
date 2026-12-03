@@ -75,17 +75,6 @@ public partial class App : Application
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
                     areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
-                desktop.Exit += (_, _) =>
-                {
-                    try
-                    {
-                        _voiceServiceInitializationResult?.Dispose();
-                    }
-                    finally
-                    {
-                        _httpClient?.Dispose();
-                    }
-                };
             }
             else
             {
