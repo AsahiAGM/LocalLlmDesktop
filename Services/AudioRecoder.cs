@@ -38,7 +38,7 @@ public class AudioRecorder : IAudioRecorder
     {
         lock (_sync)
         {
-            if (_waveIn is not null)
+            if (_waveIn is not null  || _stopRequested)
             {
                 return false;
             }
@@ -203,7 +203,7 @@ public class AudioRecorder : IAudioRecorder
         var recordingError = await stoppedTask.ConfigureAwait(false);
 
         Exception? processingError = null;
-
+        
         if (processingTask is not null)
         {
             try
@@ -214,6 +214,11 @@ public class AudioRecorder : IAudioRecorder
             {
                 processingError = ex;
             }
+        }
+
+        lock (_sync)
+        {
+            _stopRequested = false;
         }
 
         var error = recordingError ?? processingError;
@@ -336,7 +341,6 @@ public class AudioRecorder : IAudioRecorder
             finally
             {
                 _waveIn = null;
-                _stopRequested = false;
             }
 
             _recordingStopped?.TrySetResult(error);
