@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using LocalLlmDesktop.Services;
 using LocalLlmDesktop.Models;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.ObjectModel;
 
@@ -19,8 +20,37 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string? _configurationWarning;
-
     public ObservableCollection<ChatMessage> Messages { get; } = new();
+    private readonly IVoiceInputService? _voiceInputService;
+    private CancellationTokenSource? _voiceInputCancellationTokenSource;
+    private Task? _voiceInputTask;
+
+        [ObservableProperty]
+    private string _inputText = string.Empty;
+
+    [ObservableProperty]
+    private string _responseText = string.Empty;
+
+    [ObservableProperty]
+    private string _statusText = "準備完了";
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private bool _isVoiceInputMode;
+
+    [ObservableProperty]
+    private bool _isTextInputMode = true;
+
+    [ObservableProperty]
+    private bool _isVoiceInputRunning;
+
+    [ObservableProperty]
+    private string _voiceInputStatus = "待機中";
+
+    public bool IsVoiceInputAvailable =>
+        _voiceInputService is not null;
 
     public MainViewModel(
         IChatService chatService,
@@ -28,9 +58,14 @@ public partial class MainViewModel : ViewModelBase
         string? configurationWarning = null,
         string? whisperModelPath = null,
         string? vadModelPath = null,
-        bool areVoiceModelFilesAvailable = false)
+        bool areVoiceModelFilesAvailable = false,
+        IVoiceInputService? voiceInputService = null)
     {
         _chatService = chatService;
+        _voiceInputService = voiceInputService;
+        VoiceInputStatus = voiceInputService is null
+        ? "音声入力を利用できません"
+        : "待機中";
         WhisperModelPath = whisperModelPath;
         VadModelPath = vadModelPath;
         AreVoiceModelFilesAvailable = areVoiceModelFilesAvailable;
@@ -49,18 +84,6 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    [ObservableProperty]
-    private string _inputText = string.Empty;
-
-    [ObservableProperty]
-    private string _responseText = string.Empty;
-
-    [ObservableProperty]
-    private string _statusText = "準備完了";
-
-    [ObservableProperty]
-    private bool _isBusy;
-
     partial void OnInputTextChanged(string value)
     {
         SendMessageCommand.NotifyCanExecuteChanged();
@@ -69,8 +92,19 @@ public partial class MainViewModel : ViewModelBase
     partial void OnIsBusyChanged(bool value)
     {
         SendMessageCommand.NotifyCanExecuteChanged();
+        StartVoiceInputCommand.NotifyCanExecuteChanged();
     }
 
+    partial void OnIsVoiceInputModeChanged(bool value)
+    {
+        IsTextInputMode = !value;
+        StartVoiceInputCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsVoiceInputRunningChanged(bool value)
+    {
+        StartVoiceInputCommand.NotifyCanExecuteChanged();
+    }
     private bool CanSendMessage()
     {
         return _configurationError is null
@@ -115,5 +149,123 @@ public partial class MainViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+    }
+    private bool CanStartVoiceInput()
+    {
+        return _voiceInputService is not null
+            && IsVoiceInputMode
+            && !IsVoiceInputRunning
+            && !IsBusy;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStartVoiceInput))]
+    private void StartVoiceInput()
+    {
+        if (_voiceInputService is null)
+        {
+            return;
+        }
+
+        _voiceInputCancellationTokenSource =
+            new CancellationTokenSource();
+
+        IsVoiceInputRunning = true;
+        VoiceInputStatus = "発話待機中";
+
+        _voiceInputTask = RunVoiceInputAsync(
+            _voiceInputCancellationTokenSource.Token);
+    }
+
+    private async Task RunVoiceInputAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _voiceInputService!.RunAsync(
+                HandleVoiceTranscriptionAsync,
+                cancellationToken);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            // Normal cancellation.
+        }
+        catch (Exception ex)
+        {
+            VoiceInputStatus = $"音声入力エラー: {ex.Message}";
+        }
+        finally
+        {
+            IsVoiceInputRunning = false;
+
+            _voiceInputCancellationTokenSource?.Dispose();
+            _voiceInputCancellationTokenSource = null;
+            _voiceInputTask = null;
+        }
+    }
+
+    private async Task HandleVoiceTranscriptionAsync(
+        string transcription,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        InputText = transcription;
+        VoiceInputStatus = "送信中";
+
+        await SendMessageAsync();
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            VoiceInputStatus = "発話待機中";
+        }
+    }
+
+    private async Task StopVoiceInputCoreAsync()
+    {
+        var cancellation = _voiceInputCancellationTokenSource;
+
+        if (cancellation is null)
+        {
+            return;
+        }
+
+        cancellation.Cancel();
+
+        var task = _voiceInputTask;
+
+        if (task is not null)
+        {
+            await task;
+        }
+
+        VoiceInputStatus = "停止しました";
+    }
+
+    [RelayCommand]
+    private Task StopVoiceInput()
+    {
+        return StopVoiceInputCoreAsync();
+    }
+
+    [RelayCommand]
+    private void SwitchToVoiceInput()
+    {
+        IsVoiceInputMode = true;
+    }
+
+    [RelayCommand]
+    private async Task SwitchToTextInputAsync()
+    {
+        await StopVoiceInputCoreAsync();
+        IsVoiceInputMode = false;
+    }
+
+    public Task ShutdownVoiceInputAsync()
+    {
+        return StopVoiceInputCoreAsync();
     }
 }

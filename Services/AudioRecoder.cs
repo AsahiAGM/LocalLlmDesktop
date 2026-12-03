@@ -14,6 +14,7 @@ public class AudioRecorder : IAudioRecorder
 {
     private readonly object _sync = new();
     private readonly IVadService _vadService;
+    private readonly TimeSpan _requiredSilenceDuration;
 
     private WaveIn? _waveIn;
     private WaveFileWriter? _writer;
@@ -28,10 +29,21 @@ public class AudioRecorder : IAudioRecorder
     private bool _stopRequested;
     private Exception? _processingError;
 
-    public AudioRecorder(IVadService vadService)
+    public AudioRecorder(
+        IVadService vadService,
+        TimeSpan? requiredSilenceDuration = null)
     {
         ArgumentNullException.ThrowIfNull(vadService);
+
         _vadService = vadService;
+        _requiredSilenceDuration =
+            requiredSilenceDuration ?? TimeSpan.FromMilliseconds(1500);
+
+        if (_requiredSilenceDuration <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(requiredSilenceDuration));
+        }
     }
 
     public bool StartRecording()
@@ -75,7 +87,9 @@ public class AudioRecorder : IAudioRecorder
                         SingleWriter = false
                     });
 
-                _speechEndDetector = new SpeechEndDetector(_vadService);
+                _speechEndDetector = new SpeechEndDetector(
+                    _vadService,
+                    _requiredSilenceDuration);
                 _speechEndDetector.Reset();
 
                 _processingError = null;

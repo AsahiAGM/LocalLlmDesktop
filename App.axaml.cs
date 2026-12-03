@@ -49,6 +49,25 @@ public partial class App : Application
                     vadModelPath,
                     settings.VadThreshold,
                     settings.VadMinSpeechDurationMs);
+            IVoiceInputService? voiceInputService = null;
+
+            if (OperatingSystem.IsWindows() &&
+                _voiceServiceInitializationResult.IsSuccess)
+            {
+                var requiredSilenceDuration =
+                    settings.VadRequiredSilenceDurationMs > 0
+                        ? TimeSpan.FromMilliseconds(
+                            settings.VadRequiredSilenceDurationMs)
+                        : TimeSpan.FromMilliseconds(1500);
+
+                var audioRecorder = new AudioRecorder(
+                    _voiceServiceInitializationResult.VadService!,
+                    requiredSilenceDuration);
+
+                voiceInputService = new VoiceInputService(
+                    audioRecorder,
+                    _voiceServiceInitializationResult.WhisperService!);
+            }
 
             var configurationWarning = resolution.Warning;
 
@@ -74,7 +93,8 @@ public partial class App : Application
                     configurationWarning: configurationWarning,
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
-                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
+                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
+                    voiceInputService: voiceInputService);
             }
             else
             {
@@ -85,8 +105,32 @@ public partial class App : Application
                     configurationWarning: configurationWarning,
                     whisperModelPath: whisperModelPath,
                     vadModelPath: vadModelPath,
-                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable);
+                    areVoiceModelFilesAvailable: areVoiceModelFilesAvailable,
+                    voiceInputService: voiceInputService);
             }
+
+            var mainWindow = new MainWindow
+            {
+                DataContext = viewModel
+            };
+
+            var isClosingAfterVoiceShutdown = false;
+
+            mainWindow.Closing += async (_, e) =>
+            {
+                if (isClosingAfterVoiceShutdown ||
+                    !viewModel.IsVoiceInputRunning)
+                {
+                    return;
+                }
+
+                e.Cancel = true;
+                isClosingAfterVoiceShutdown = true;
+
+                await viewModel.ShutdownVoiceInputAsync();
+
+                mainWindow.Close();
+            };
 
             desktop.Exit += (_, _) =>
             {
@@ -100,10 +144,7 @@ public partial class App : Application
                 }
             };
 
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = viewModel,
-            };
+            desktop.MainWindow = mainWindow;
         }
 
         base.OnFrameworkInitializationCompleted();
