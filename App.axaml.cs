@@ -23,7 +23,19 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var resolution = ResolveOllamaEndpoint();
+            var settingsStore = new UserSettingsStore();
+            var settings = settingsStore.LoadOrCreate();
+
+            var resolution = ResolveOllamaEndpoint(settings);
+
+            var whisperModelPath = ModelPathResolver.ResolveWhisperModelPath(
+                settings.WhisperModelPath,
+                settingsStore.SettingsFilePath);
+
+            var vadModelPath = ModelPathResolver.ResolveVadModelPath(
+                settings.VadModelPath,
+                settingsStore.SettingsFilePath);
+
             IChatService chatService;
             MainViewModel viewModel;
 
@@ -32,17 +44,21 @@ public partial class App : Application
                 _httpClient = OllamaHttpClientFactory.Create(resolution.BaseAddress!);
                 chatService = new OllamaService(_httpClient);
                 viewModel = new MainViewModel(
-                                chatService,
-                                configurationWarning: resolution.Warning);  
+                    chatService,
+                    configurationWarning: resolution.Warning,
+                    whisperModelPath: whisperModelPath,
+                    vadModelPath: vadModelPath);
                 desktop.Exit += (_, _) => _httpClient.Dispose();
             }
             else
             {
                 chatService = new UnavailableChatService(resolution.Error!);
                 viewModel = new MainViewModel(
-                                chatService,
-                                configurationError: resolution.Error,
-                                configurationWarning: resolution.Warning);
+                    chatService,
+                    configurationError: resolution.Error,
+                    configurationWarning: resolution.Warning,
+                    whisperModelPath: whisperModelPath,
+                    vadModelPath: vadModelPath);
             }
 
             desktop.MainWindow = new MainWindow
@@ -54,7 +70,8 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static OllamaEndpointResolution ResolveOllamaEndpoint()
+    private static OllamaEndpointResolution ResolveOllamaEndpoint(
+        UserSettingsLoadResult settings)
     {
         var commandLine = Environment.GetCommandLineArgs();
         var args = commandLine.Length > 0
@@ -62,8 +79,6 @@ public partial class App : Application
             : [];
         var environmentValue = Environment.GetEnvironmentVariable(
             OllamaEndpointResolver.EnvironmentVariableName);
-        var settingsStore = new UserSettingsStore();
-        var settings = settingsStore.LoadOrCreate();
 
         return OllamaEndpointResolver.Resolve(
             args,

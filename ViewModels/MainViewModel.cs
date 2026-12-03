@@ -13,6 +13,8 @@ public partial class MainViewModel : ViewModelBase
 {
     private readonly IChatService _chatService;
     private readonly string? _configurationError;
+    public string? WhisperModelPath { get; }
+    public string? VadModelPath { get; }
 
     [ObservableProperty]
     private string? _configurationWarning;
@@ -22,9 +24,13 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(
         IChatService chatService,
         string? configurationError = null,
-        string? configurationWarning = null)
+        string? configurationWarning = null,
+        string? whisperModelPath = null,
+        string? vadModelPath = null)
     {
         _chatService = chatService;
+        WhisperModelPath = whisperModelPath;
+        VadModelPath = vadModelPath;
 
         _configurationError = string.IsNullOrWhiteSpace(configurationError)
             ? null
