@@ -30,7 +30,7 @@ public class AudioPlaybackService : IAudioPlaybackService
             writable: false);
 
         using var reader = new WaveFileReader(stream);
-        using var output = new WaveOutEvent();
+        using var output = new WaveOut();
 
         var playbackStopped =
             new TaskCompletionSource<Exception?>(
@@ -41,11 +41,11 @@ public class AudioPlaybackService : IAudioPlaybackService
             playbackStopped.TrySetResult(e.Exception);
         };
 
-        using var cancellationRegistration =
-            cancellationToken.Register(() => output.Stop());
-
         output.Init(reader);
         output.Play();
+
+        using var cancellationRegistration =
+            cancellationToken.Register(() => output.Stop());
 
         var playbackError = await playbackStopped.Task
             .ConfigureAwait(false);
