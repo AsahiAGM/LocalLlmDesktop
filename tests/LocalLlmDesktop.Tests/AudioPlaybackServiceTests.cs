@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,7 +13,7 @@ namespace LocalLlmDesktop.Tests;
 public class AudioPlaybackServiceTests
 {
     [Fact]
-    public async Task PlayAsync_throws_when_audio_data_is_null()
+    public async Task PlayAsync_throws_when_audio_stream_is_null()
     {
         var service = new AudioPlaybackService();
 
@@ -21,12 +22,14 @@ public class AudioPlaybackServiceTests
     }
 
     [Fact]
-    public async Task PlayAsync_throws_when_audio_data_is_empty()
+    public async Task PlayAsync_throws_when_audio_stream_is_empty()
     {
         var service = new AudioPlaybackService();
 
+        using var audioStream = new MemoryStream();
+
         await Assert.ThrowsAsync<ArgumentException>(
-            () => service.PlayAsync(Array.Empty<byte>()));
+            () => service.PlayAsync(audioStream));
     }
 
     [Fact]
@@ -39,9 +42,12 @@ public class AudioPlaybackServiceTests
 
         await cancellationTokenSource.CancelAsync();
 
+        using var audioStream = new MemoryStream(
+            new byte[] { 1, 2, 3, 4 });
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => service.PlayAsync(
-                [1, 2, 3, 4],
+                audioStream,
                 cancellationTokenSource.Token));
     }
     [Fact]
@@ -53,8 +59,10 @@ public class AudioPlaybackServiceTests
         using var cancellationTokenSource =
             new CancellationTokenSource();
 
+        using var audioStream = CreateTestWaveStream();
+
         var playTask = service.PlayAsync(
-            CreateTestWaveData(),
+            audioStream,
             cancellationTokenSource.Token);
 
         await cancellationTokenSource.CancelAsync();
@@ -81,8 +89,10 @@ public class AudioPlaybackServiceTests
         using var cancellationTokenSource =
             new CancellationTokenSource();
 
+        using var audioStream = CreateTestWaveStream();
+
         var playTask = service.PlayAsync(
-            CreateTestWaveData(),
+            audioStream,
             cancellationTokenSource.Token);
 
         await cancellationTokenSource.CancelAsync();
@@ -106,7 +116,9 @@ public class AudioPlaybackServiceTests
         var player = new FakeWavePlayer();
         var service = new AudioPlaybackService(() => player);
 
-        var playTask = service.PlayAsync(CreateTestWaveData());
+        using var audioStream = CreateTestWaveStream();
+
+        var playTask = service.PlayAsync(audioStream);
 
         player.Complete(expectedException);
 
@@ -120,7 +132,7 @@ public class AudioPlaybackServiceTests
         Assert.Same(expectedException, exception.InnerException);
     }
 
-    private static byte[] CreateTestWaveData()
+    private static MemoryStream CreateTestWaveStream()
     {
         using var stream = new MemoryStream();
 
@@ -131,9 +143,10 @@ public class AudioPlaybackServiceTests
             writer.Write(new byte[320]);
         }
 
-        return stream.ToArray();
+        return new MemoryStream(
+            stream.ToArray(),
+            writable: false);
     }
-
     private sealed class FakeWavePlayer : IWavePlayer
     {
         public int StopCallCount { get; private set; }

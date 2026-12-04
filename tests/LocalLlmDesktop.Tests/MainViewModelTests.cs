@@ -7,6 +7,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using System.IO;
+using System.Net;
 
 namespace LocalLlmDesktop.Tests;
 
@@ -257,8 +259,9 @@ public class MainViewModelTests
             voiceInputService: voiceInput,
             voicevoxService: voicevox);
 
-        byte[]? generatedAudio = null;
-        viewModel.AudioGenerated += audio => generatedAudio = audio;
+        // ストリーミング方式への変更により削除
+        // byte[]? generatedAudio = null;
+        // viewModel.AudioGenerated += audio => generatedAudio = audio;
 
         viewModel.SwitchToVoiceInputCommand.Execute(null);
         viewModel.StartVoiceInputCommand.Execute(null);
@@ -269,7 +272,7 @@ public class MainViewModelTests
         await voiceInput.EmitTranscriptionAsync("音声合成のテスト");
 
         Assert.Equal(1, voicevox.CallCount);
-        Assert.Equal(voicevox.AudioData, generatedAudio);
+        //Assert.Equal(voicevox.AudioData, generatedAudio);
         Assert.Equal("音声データ生成完了", viewModel.VoiceOutputStatus);
 
         Assert.Equal(2, viewModel.Messages.Count);
@@ -632,7 +635,7 @@ public class MainViewModelTests
 
         public Exception? ExceptionToThrow { get; init; }
 
-        public Task<byte[]> SynthesizeAsync(
+        public Task<VoicevoxAudioStream> SynthesizeAsync(
             string text,
             CancellationToken cancellationToken = default)
         {
@@ -643,7 +646,13 @@ public class MainViewModelTests
                 throw ExceptionToThrow;
             }
 
-            return Task.FromResult(AudioData);
+            var response = new HttpResponseMessage(HttpStatusCode.OK);
+
+            var audioStream = new VoicevoxAudioStream(
+                response,
+                new MemoryStream(AudioData, writable: false));
+
+            return Task.FromResult(audioStream);
         }
     }
 
@@ -656,19 +665,24 @@ public class MainViewModelTests
 
         public Exception? ExceptionToThrow { get; init; }
 
-        public Task PlayAsync(
-            byte[] audioData,
+        public async Task PlayAsync(
+            Stream audioStream,
             CancellationToken cancellationToken = default)
         {
             CallCount++;
-            ReceivedAudioData = audioData;
 
             if (ExceptionToThrow is not null)
             {
                 throw ExceptionToThrow;
             }
 
-            return Task.CompletedTask;
+            using var memoryStream = new MemoryStream();
+
+            await audioStream.CopyToAsync(
+                memoryStream,
+                cancellationToken);
+
+            ReceivedAudioData = memoryStream.ToArray();
         }
     }
     private sealed class BlockingAudioPlaybackService
@@ -683,7 +697,7 @@ public class MainViewModelTests
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task PlayAsync(
-            byte[] audioData,
+            Stream audioStream,
             CancellationToken cancellationToken = default)
         {
             CallCount++;

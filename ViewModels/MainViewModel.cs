@@ -65,8 +65,8 @@ public partial class MainViewModel : ViewModelBase
     public bool IsVoicePlaybackAvailable =>
         _audioPlaybackService is not null;
 
-    // STEP22で再生サービスを接続するための通知
-    public event Action<byte[]>? AudioGenerated;
+    // STEP22で再生サービスを接続するための通知, ストリーミング方式への変更のため削除
+    //public event Action<byte[]>? AudioGenerated;
 
     public bool IsVoiceInputAvailable =>
         _voiceInputService is not null;
@@ -194,7 +194,7 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task GenerateVoiceResponseAsync(string text)
+   private async Task GenerateVoiceResponseAsync(string text)
     {
         if (_voicevoxService is null)
         {
@@ -204,12 +204,12 @@ public partial class MainViewModel : ViewModelBase
 
         VoiceOutputStatus = "音声合成中";
 
-        byte[] audioData;
+        VoicevoxAudioStream audioStream;
 
         try
         {
-            audioData = await _voicevoxService.SynthesizeAsync(text);
-            AudioGenerated?.Invoke(audioData);
+            audioStream =
+                await _voicevoxService.SynthesizeAsync(text);
 
             VoiceOutputStatus = "音声データ生成完了";
         }
@@ -219,22 +219,27 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (_audioPlaybackService is null)
+        await using (audioStream)
         {
-            VoicePlaybackStatus = "音声再生を利用できません";
-            return;
-        }
+            if (_audioPlaybackService is null)
+            {
+                VoicePlaybackStatus = "音声再生を利用できません";
+                return;
+            }
 
-        VoicePlaybackStatus = "再生中";
+            VoicePlaybackStatus = "再生中";
 
-        try
-        {
-            await _audioPlaybackService.PlayAsync(audioData);
-            VoicePlaybackStatus = "再生完了";
-        }
-        catch (Exception ex)
-        {
-            VoicePlaybackStatus = $"再生エラー: {ex.Message}";
+            try
+            {
+                await _audioPlaybackService.PlayAsync(
+                    audioStream.ContentStream);
+
+                VoicePlaybackStatus = "再生完了";
+            }
+            catch (Exception ex)
+            {
+                VoicePlaybackStatus = $"再生エラー: {ex.Message}";
+            }
         }
     }
     private bool CanStartVoiceInput()

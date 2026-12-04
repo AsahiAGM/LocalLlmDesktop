@@ -1,3 +1,5 @@
+
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -6,6 +8,6 @@ namespace LocalLlmDesktop.Services;
 public interface IAudioPlaybackService
 {
     Task PlayAsync(
-        byte[] audioData,
+        Stream audioStream,
         CancellationToken cancellationToken = default);
 }

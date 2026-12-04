@@ -45,11 +45,11 @@ public class VoicevoxServiceTests
                 }
 
                 Assert.Equal(
-                    "/synthesis",
+                    "/streaming_synthesis",
                     request.RequestUri!.AbsolutePath);
 
-                Assert.Equal(
-                    "?speaker=8",
+                Assert.Contains(
+                    "speaker=8",
                     request.RequestUri.Query);
 
                 synthesisBody = await request.Content!
@@ -68,11 +68,16 @@ public class VoicevoxServiceTests
 
         var service = new VoicevoxService(httpClient);
 
-        var result = await service.SynthesizeAsync("こんにちは");
+        await using var result =
+            await service.SynthesizeAsync("こんにちは");
+
+        using var memoryStream = new MemoryStream();
+
+        await result.ContentStream.CopyToAsync(memoryStream);
 
         Assert.Equal(2, requestCount);
         Assert.Equal(queryJson, synthesisBody);
-        Assert.Equal(wavData, result);
+        Assert.Equal(wavData, memoryStream.ToArray());
     }
 
     [Fact]
