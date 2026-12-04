@@ -1,3 +1,4 @@
+
 using System;
 using System.Net.Http;
 using System.Text;
@@ -36,13 +37,12 @@ public sealed class VoicevoxService : IVoicevoxService
         }
 
         _speakerId = speakerId;
-
         _logger = logger;
     }
 
-   public async Task<byte[]> SynthesizeAsync(
-    string text,
-    CancellationToken cancellationToken = default)
+    public async Task<VoicevoxAudioStream> SynthesizeAsync(
+        string text,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -93,47 +93,66 @@ public sealed class VoicevoxService : IVoicevoxService
                     "VOICEVOXのaudio_queryレスポンスが不正です。");
             }
 
-            var synthesisUri = $"synthesis?speaker={_speakerId}";
+            var synthesisUri =
+                $"streaming_synthesis?speaker={_speakerId}" +
+                "&enable_interrogative_upspeak=false" +
+                "&speaker=8" +
+                "&start_offset=0" +
+                "&segment_length=0.3";
 
             using var synthesisContent = new StringContent(
                 queryDocument.RootElement.GetRawText(),
                 Encoding.UTF8,
                 "application/json");
 
+            using var synthesisRequest = new HttpRequestMessage(
+                HttpMethod.Post,
+                synthesisUri)
+            {
+                Content = synthesisContent
+            };
+
             var synthesisStopwatch = Stopwatch.StartNew();
 
             _logger?.LogInformation(
-                "VOICEVOX audio synthesis started.");
+                "VOICEVOX streaming synthesis started.");
 
-            using var synthesisResponse = await _httpClient.PostAsync(
-                synthesisUri,
-                synthesisContent,
+            var synthesisResponse = await _httpClient.SendAsync(
+                synthesisRequest,
+                HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
 
-            synthesisResponse.EnsureSuccessStatusCode();
-
-            var audioData = await synthesisResponse.Content.ReadAsByteArrayAsync(
-                cancellationToken);
-
-            if (audioData.Length == 0)
+            try
             {
-                throw new InvalidOperationException(
-                    "VOICEVOXから空の音声データが返されました。");
+                synthesisResponse.EnsureSuccessStatusCode();
+
+                var contentStream =
+                    await synthesisResponse.Content.ReadAsStreamAsync(
+                        cancellationToken);
+
+                synthesisStopwatch.Stop();
+
+                _logger?.LogInformation(
+                    "VOICEVOX streaming response received. HeaderElapsedMs: {ElapsedMilliseconds}",
+                    synthesisStopwatch.ElapsedMilliseconds);
+
+                var audioStream = new VoicevoxAudioStream(
+                    synthesisResponse,
+                    contentStream);
+
+                totalStopwatch.Stop();
+
+                _logger?.LogInformation(
+                    "VOICEVOX streaming synthesis initialized. ElapsedMs: {ElapsedMilliseconds}",
+                    totalStopwatch.ElapsedMilliseconds);
+
+                return audioStream;
             }
-
-            synthesisStopwatch.Stop();
-            totalStopwatch.Stop();
-
-            _logger?.LogInformation(
-                "VOICEVOX audio synthesis completed. ElapsedMs: {ElapsedMilliseconds}, AudioBytes: {AudioBytes}",
-                synthesisStopwatch.ElapsedMilliseconds,
-                audioData.Length);
-
-            _logger?.LogInformation(
-                "VOICEVOX synthesis completed. ElapsedMs: {ElapsedMilliseconds}",
-                totalStopwatch.ElapsedMilliseconds);
-
-            return audioData;
+            catch
+            {
+                synthesisResponse.Dispose();
+                throw;
+            }
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
