@@ -186,6 +186,39 @@ public class AudioPlaybackServiceTests
     }
 
     [Fact]
+    public async Task PlayAsync_cancels_producer_and_disposes_output_when_canceled()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var cancellationTokenSource =
+            new CancellationTokenSource();
+
+        using var audioStream = CreateBlockingTestWaveStream();
+
+        var playTask = service.PlayAsync(
+            audioStream,
+            cancellationTokenSource.Token);
+
+        await player.PlayCalled.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        await audioStream.ReadBlocked.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        await cancellationTokenSource.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => playTask);
+
+        await audioStream.ReadCancellation.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, player.StopCallCount);
+        Assert.Equal(1, player.DisposeCallCount);
+    }
+
+    [Fact]
     public async Task PlayAsync_completes_when_unknown_length_audio_reaches_eof()
     {
         var player = new FakeWavePlayer();
@@ -280,6 +313,85 @@ public class AudioPlaybackServiceTests
         await playTask;
 
         Assert.True(audioStream.ReadCallCount > 1);
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_chunk_header_ends_early()
+    {
+        var data = new byte[16];
+
+        "RIFF"u8.CopyTo(data.AsSpan(0, 4));
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(4, 4),
+            8);
+
+        "WAVE"u8.CopyTo(data.AsSpan(8, 4));
+        "JUNK"u8.CopyTo(data.AsSpan(12, 4));
+
+        using var audioStream = new MemoryStream(
+            data,
+            writable: false);
+
+        var service = new AudioPlaybackService();
+
+        var exception = await Assert.ThrowsAsync<EndOfStreamException>(
+            () => service.PlayAsync(audioStream));
+
+        Assert.Equal(
+            "Unexpected end of WAV stream.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_unknown_chunk_data_ends_early()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var completeStream =
+            CreateWaveStreamWithUnknownChunk(4);
+
+        var data = completeStream.ToArray();
+
+        // JUNKチャンクのデータ本体を4バイト中2バイトだけ残す。
+        Array.Resize(ref data, 46);
+
+        using var audioStream = new MemoryStream(
+            data,
+            writable: false);
+
+        var exception = await Assert.ThrowsAsync<EndOfStreamException>(
+            () => service.PlayAsync(audioStream));
+
+        Assert.Equal(
+            "Unexpected end of WAV chunk.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_unknown_chunk_padding_ends_early()
+    {
+        using var completeStream =
+            CreateWaveStreamWithUnknownChunk(3);
+
+        var data = completeStream.ToArray();
+
+        // JUNKチャンクのデータ3バイトは残し、パディング1バイトを欠落させる。
+        Array.Resize(ref data, 47);
+
+        using var audioStream = new MemoryStream(
+            data,
+            writable: false);
+
+        var service = new AudioPlaybackService();
+
+        var exception = await Assert.ThrowsAsync<EndOfStreamException>(
+            () => service.PlayAsync(audioStream));
+
+        Assert.Equal(
+            "Unexpected end of WAV chunk.",
+            exception.Message);
     }
 
     private static MemoryStream CreateWaveStreamWithUnknownChunk(
@@ -718,6 +830,8 @@ public class AudioPlaybackServiceTests
     {
         public int StopCallCount { get; private set; }
 
+        public int DisposeCallCount { get; private set; }
+
         public Exception? StopException { get; init; }
 
         public TaskCompletionSource<bool> PlayCalled { get; } =
@@ -771,6 +885,7 @@ public class AudioPlaybackServiceTests
 
         public void Dispose()
         {
+            DisposeCallCount++;
         }
     }
 }

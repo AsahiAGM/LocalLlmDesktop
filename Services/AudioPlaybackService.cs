@@ -199,7 +199,8 @@ public class AudioPlaybackService : IAudioPlaybackService
             }
             finally
             {
-                if (!producerTask.IsCompleted)
+                if (!producerTask.IsCompleted
+                    && !cancellationToken.IsCancellationRequested)
                 {
                     try
                     {
