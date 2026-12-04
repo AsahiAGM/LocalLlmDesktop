@@ -6,6 +6,9 @@ namespace LocalLlmDesktop.Services;
 
 public sealed class SpeechActivityTracker
 {
+    public bool SpeechDetected => _speechDetected;
+    public TimeSpan SilenceDuration => _silenceDuration;
+
     private readonly TimeSpan _requiredSilenceDuration;
 
     private bool _speechDetected;

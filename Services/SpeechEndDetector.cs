@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using LocalLlmDesktop.Models;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -13,13 +14,17 @@ public sealed class SpeechEndDetector
 
     private int _bufferedSamples;
 
+    private readonly ILogger<SpeechEndDetector>? _logger;
+
     public SpeechEndDetector(
         IVadService vadService,
         TimeSpan? requiredSilenceDuration = null,
         int sampleRate = 16000,
-        int frameDurationMs = 500)
+        int frameDurationMs = 500,
+        ILogger<SpeechEndDetector>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(vadService);
+        _logger = logger;
 
         if (sampleRate <= 0)
         {
@@ -71,8 +76,24 @@ public sealed class SpeechEndDetector
 
             _bufferedSamples = 0;
 
-            if (_activityTracker.Process(segments, blockDuration))
+            var wasSpeechDetected = _activityTracker.SpeechDetected;
+
+            var speechEnded = _activityTracker.Process(
+                segments,
+                blockDuration);
+
+            if (!wasSpeechDetected && _activityTracker.SpeechDetected)
             {
+                _logger?.LogInformation(
+                    "Speech detected.");
+            }
+
+            if (speechEnded)
+            {
+                _logger?.LogInformation(
+                    "Speech ended. SilenceDuration: {SilenceDuration}",
+                    _activityTracker.SilenceDuration);
+
                 return true;
             }
         }
