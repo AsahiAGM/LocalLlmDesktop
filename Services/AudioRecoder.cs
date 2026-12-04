@@ -95,16 +95,13 @@ public class AudioRecorder : IAudioRecorder
                 _processingError = null;
                 _stopRequested = false;
 
-                _processingTask = Task.Run(
-                    ProcessAudioQueueAsync);
-
                 _waveIn = waveIn;
                 _writer = writer;
 
                 waveIn.DataAvailable += OnDataAvailable;
                 waveIn.RecordingStopped += OnRecordingStopped;
 
-                waveIn.StartRecording();
+                waveIn.StartRecording();//起動処理が１つであることを常に確認する
 
                 _processingTask = Task.Run(
                     ProcessAudioQueueAsync);
