@@ -42,9 +42,14 @@ public partial class App : Application
                 Timeout = TimeSpan.FromSeconds(60)
             };
 
+            var voicevoxLogger =
+                _loggerFactory.CreateLogger<VoicevoxService>();
+
+            // キャラクターの指定箇所。VOICEVOXのAPIのJSONを参照
             IVoicevoxService voicevoxService = new VoicevoxService(
                 _voicevoxHttpClient,
-                speakerId: 8);// キャラクターの指定箇所。VOICEVOXのAPIのJSONを参照
+                speakerId: 8,
+                logger: voicevoxLogger);
 
             var resolution = ResolveOllamaEndpoint(settings);
 
