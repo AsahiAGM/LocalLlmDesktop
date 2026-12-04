@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using LocalLlmDesktop.Models;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace LocalLlmDesktop.Services;
 
@@ -15,6 +16,8 @@ public sealed class SpeechEndDetector
     private int _bufferedSamples;
 
     private readonly ILogger<SpeechEndDetector>? _logger;
+    private int _processedFrameCount;
+    private Stopwatch? _speechStopwatch;
 
     public SpeechEndDetector(
         IVadService vadService,
@@ -70,6 +73,7 @@ public sealed class SpeechEndDetector
             }
 
             var segments = _vadService.DetectSpeech(_frameBuffer);
+            _processedFrameCount++;
 
             var blockDuration = TimeSpan.FromSeconds(
                 (double)_frameSampleCount / _sampleRate);
@@ -84,14 +88,21 @@ public sealed class SpeechEndDetector
 
             if (!wasSpeechDetected && _activityTracker.SpeechDetected)
             {
+                _speechStopwatch = Stopwatch.StartNew();
+
                 _logger?.LogInformation(
-                    "Speech detected.");
+                    "Speech detected. FrameCount: {FrameCount}",
+                    _processedFrameCount);
             }
 
             if (speechEnded)
             {
+                _speechStopwatch?.Stop();
+
                 _logger?.LogInformation(
-                    "Speech ended. SilenceDuration: {SilenceDuration}",
+                    "Speech ended. ElapsedMs: {ElapsedMilliseconds}, FrameCount: {FrameCount}, SilenceDuration: {SilenceDuration}",
+                    _speechStopwatch?.ElapsedMilliseconds,
+                    _processedFrameCount,
                     _activityTracker.SilenceDuration);
 
                 return true;
@@ -108,5 +119,8 @@ public sealed class SpeechEndDetector
 
         _vadService.Reset();
         _activityTracker.Reset();
+
+        _processedFrameCount = 0;
+        _speechStopwatch = null;
     }
 }
