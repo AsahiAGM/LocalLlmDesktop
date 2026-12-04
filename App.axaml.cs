@@ -89,9 +89,13 @@ public partial class App : Application
                             settings.VadRequiredSilenceDurationMs)
                         : TimeSpan.FromMilliseconds(1500);
 
+                var speechEndDetectorLogger =
+                    _loggerFactory.CreateLogger<SpeechEndDetector>();
+
                 var audioRecorder = new AudioRecorder(
                     _voiceServiceInitializationResult.VadService!,
-                    requiredSilenceDuration);
+                    requiredSilenceDuration,
+                    speechEndDetectorLogger);
 
                 var voiceInputLogger =
                     _loggerFactory.CreateLogger<VoiceInputService>();

@@ -6,6 +6,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Runtime.Versioning;
 using NAudio.Wave;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -29,10 +30,15 @@ public class AudioRecorder : IAudioRecorder
     private bool _stopRequested;
     private Exception? _processingError;
 
+    private readonly ILogger<SpeechEndDetector>? _speechEndDetectorLogger;
+
     public AudioRecorder(
         IVadService vadService,
-        TimeSpan? requiredSilenceDuration = null)
+        TimeSpan? requiredSilenceDuration = null,
+        ILogger<SpeechEndDetector>? speechEndDetectorLogger = null)
     {
+        _speechEndDetectorLogger = speechEndDetectorLogger;
+
         ArgumentNullException.ThrowIfNull(vadService);
 
         _vadService = vadService;
@@ -89,7 +95,8 @@ public class AudioRecorder : IAudioRecorder
 
                 _speechEndDetector = new SpeechEndDetector(
                     _vadService,
-                    _requiredSilenceDuration);
+                    _requiredSilenceDuration,
+                    logger: _speechEndDetectorLogger);
                 _speechEndDetector.Reset();
 
                 _processingError = null;
