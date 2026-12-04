@@ -28,7 +28,7 @@ public class VoicevoxServiceTests
                 if (requestCount == 1)
                 {
                     Assert.Contains(
-                        "audio_query?speaker=8&text=",
+                        "audio_query?speaker=42&text=",
                         request.RequestUri!.PathAndQuery);
 
                     Assert.Contains(
@@ -49,8 +49,12 @@ public class VoicevoxServiceTests
                     request.RequestUri!.AbsolutePath);
 
                 Assert.Contains(
-                    "speaker=8",
+                    "speaker=42",
                     request.RequestUri.Query);
+
+                Assert.Equal(
+                    1,
+                    request.RequestUri.Query.Split("speaker=").Length - 1);
 
                 synthesisBody = await request.Content!
                     .ReadAsStringAsync(cancellationToken);
@@ -65,8 +69,10 @@ public class VoicevoxServiceTests
         {
             BaseAddress = new Uri("http://127.0.0.1:50021/")
         };
-
-        var service = new VoicevoxService(httpClient);
+        
+        var service = new VoicevoxService(
+            httpClient,
+            speakerId: 42);
 
         await using var result =
             await service.SynthesizeAsync("こんにちは");

@@ -96,7 +96,6 @@ public sealed class VoicevoxService : IVoicevoxService
             var synthesisUri =
                 $"streaming_synthesis?speaker={_speakerId}" +
                 "&enable_interrogative_upspeak=false" +
-                "&speaker=8" +
                 "&start_offset=0" +
                 "&segment_length=0.3";
 

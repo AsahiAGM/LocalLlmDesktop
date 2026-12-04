@@ -99,13 +99,17 @@ public class AudioPlaybackService : IAudioPlaybackService
             prebufferBytes -=
                 prebufferBytes % waveFormat.BlockAlign;
 
+            using var producerCancellation =
+                CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken);
+
             var producerTask = FillBufferAsync(
                 audioStream,
                 bufferedProvider,
                 dataLength,
                 prebufferBytes,
                 producerError,
-                cancellationToken);
+                producerCancellation.Token);
 
             try
             {
@@ -208,6 +212,24 @@ public class AudioPlaybackService : IAudioPlaybackService
                             exception,
                             "Failed to stop playback during cleanup.");
                     }
+                }
+
+                producerCancellation.Cancel();
+
+                try
+                {
+                    await producerTask;
+                }
+                catch (OperationCanceledException)
+                    when (producerCancellation.IsCancellationRequested)
+                {
+                    // Producer cancellation is expected during cleanup.
+                }
+                catch (Exception exception)
+                {
+                    _logger?.LogWarning(
+                        exception,
+                        "Audio streaming producer failed during cleanup.");
                 }
             }
         }
