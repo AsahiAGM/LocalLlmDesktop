@@ -61,13 +61,18 @@ public partial class App : Application
                     whisperModelPath,
                     vadModelPath);
 
+            var whisperLogger =
+                _loggerFactory.CreateLogger<WhisperService>();
+
             _voiceServiceInitializationResult =
                 VoiceServiceInitializer.Initialize(
                     whisperModelPath,
                     settings.WhisperLanguage,
                     vadModelPath,
                     settings.VadThreshold,
-                    settings.VadMinSpeechDurationMs);
+                    settings.VadMinSpeechDurationMs,
+                    whisperLogger: whisperLogger);
+
             IVoiceInputService? voiceInputService = null;
 
             if (OperatingSystem.IsWindows() &&
@@ -83,9 +88,13 @@ public partial class App : Application
                     _voiceServiceInitializationResult.VadService!,
                     requiredSilenceDuration);
 
+                var voiceInputLogger =
+                    _loggerFactory.CreateLogger<VoiceInputService>();
+
                 voiceInputService = new VoiceInputService(
                     audioRecorder,
-                    _voiceServiceInitializationResult.WhisperService!);
+                    _voiceServiceInitializationResult.WhisperService!,
+                    voiceInputLogger);
             }
 
             IAudioPlaybackService? audioPlaybackService =

@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -9,54 +11,108 @@ public sealed class VoiceInputService : IVoiceInputService
 {
     private readonly IAudioRecorder _audioRecorder;
     private readonly IWhisperService _whisperService;
+    private readonly ILogger<VoiceInputService>? _logger;
 
     public VoiceInputService(
         IAudioRecorder audioRecorder,
-        IWhisperService whisperService)
+        IWhisperService whisperService,
+        ILogger<VoiceInputService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(audioRecorder);
         ArgumentNullException.ThrowIfNull(whisperService);
 
         _audioRecorder = audioRecorder;
         _whisperService = whisperService;
+        _logger = logger;
     }
 
     public async Task RunAsync(
-        Func<string, CancellationToken, Task> onTranscription,
-        CancellationToken cancellationToken)
+    Func<string, CancellationToken, Task> onTranscription,
+    CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(onTranscription);
 
-        while (!cancellationToken.IsCancellationRequested)
+        _logger?.LogInformation("Voice input started.");
+
+        try
         {
-            string? audioFilePath = null;
-
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                audioFilePath = await _audioRecorder
-                    .RecordUntilSilenceAsync(cancellationToken);
+                string? audioFilePath = null;
 
-                var transcription = await _whisperService
-                    .TranscribeAsync(
-                        audioFilePath,
-                        cancellationToken);
-
-                if (!string.IsNullOrWhiteSpace(transcription))
+                try
                 {
-                    await onTranscription(
-                        transcription,
-                        cancellationToken);
+                    var recordingStopwatch = Stopwatch.StartNew();
+
+                    _logger?.LogInformation(
+                        "Audio recording started.");
+
+                    audioFilePath = await _audioRecorder
+                        .RecordUntilSilenceAsync(cancellationToken);
+
+                    recordingStopwatch.Stop();
+
+                    _logger?.LogInformation(
+                        "Audio recording completed. ElapsedMs: {ElapsedMilliseconds}",
+                        recordingStopwatch.ElapsedMilliseconds);
+
+                    var transcription = await _whisperService
+                        .TranscribeAsync(
+                            audioFilePath,
+                            cancellationToken);
+
+                    if (!string.IsNullOrWhiteSpace(transcription))
+                    {
+                        _logger?.LogInformation(
+                            "Transcription received. CharacterCount: {CharacterCount}",
+                            transcription.Length);
+
+                        var callbackStopwatch = Stopwatch.StartNew();
+
+                        _logger?.LogInformation(
+                            "Transcription callback started.");
+
+                        await onTranscription(
+                            transcription,
+                            cancellationToken);
+
+                        callbackStopwatch.Stop();
+
+                        _logger?.LogInformation(
+                            "Transcription callback completed. ElapsedMs: {ElapsedMilliseconds}",
+                            callbackStopwatch.ElapsedMilliseconds);
+                    }
+                    else
+                    {
+                        _logger?.LogInformation(
+                            "Transcription returned empty text.");
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    _logger?.LogInformation(
+                        "Voice input operation canceled.");
+
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(
+                        ex,
+                        "Voice input operation failed.");
+
+                    throw;
+                }
+                finally
+                {
+                    TryDeleteFile(audioFilePath);
                 }
             }
-            catch (OperationCanceledException)
-                when (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-            finally
-            {
-                TryDeleteFile(audioFilePath);
-            }
+        }
+        finally
+        {
+            _logger?.LogInformation("Voice input stopped.");
         }
     }
 

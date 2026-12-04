@@ -1,4 +1,5 @@
 using System;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -74,13 +75,17 @@ public static class VoiceServiceInitializer
         float vadThreshold,
         int vadMinSpeechDurationMs,
         Func<string, string, IWhisperService>? whisperFactory = null,
-        Func<string, float, int, IVadService>? vadFactory = null)
+        Func<string, float, int, IVadService>? vadFactory = null,
+        ILogger<WhisperService>? whisperLogger = null)
     {
         IWhisperService? whisperService = null;
         IVadService? vadService = null;
 
-        whisperFactory ??= static (path, language) =>
-            new WhisperService(path, language);
+        whisperFactory ??= (path, language) =>
+            new WhisperService(
+                path,
+                language,
+                whisperLogger);
 
         vadFactory ??= static (path, threshold, duration) =>
             new WhisperVadService(path, threshold, duration);

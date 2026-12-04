@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -12,11 +14,13 @@ public sealed class WhisperService : IWhisperService, IDisposable
 {
     private readonly WhisperFactory _factory;
     private readonly WhisperProcessor _processor;
+    private readonly ILogger<WhisperService>? _logger;
     private bool _disposed;
 
     public WhisperService(
         string modelPath,
-        string language = "ja")
+        string language = "ja",
+        ILogger<WhisperService>? logger = null)
     {
         if (string.IsNullOrWhiteSpace(modelPath))
         {
@@ -38,6 +42,8 @@ public sealed class WhisperService : IWhisperService, IDisposable
                 "Language cannot be empty.",
                 nameof(language));
         }
+
+        _logger = logger;
 
         RuntimeOptions.RuntimeLibraryOrder =
         [
@@ -84,18 +90,57 @@ public sealed class WhisperService : IWhisperService, IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var resultText = new StringBuilder();
+        var stopwatch = Stopwatch.StartNew();
 
-        await using var audioStream = File.OpenRead(audioFilePath);
+        _logger?.LogInformation(
+            "Whisper transcription started.");
 
-        await foreach (var result in _processor
-            .ProcessAsync(audioStream)
-            .WithCancellation(cancellationToken))
+        try
         {
-            resultText.Append(result.Text);
-        }
+            var resultText = new StringBuilder();
 
-        return resultText.ToString().Trim();
+            await using var audioStream = File.OpenRead(audioFilePath);
+
+            await foreach (var result in _processor
+                .ProcessAsync(audioStream)
+                .WithCancellation(cancellationToken))
+            {
+                resultText.Append(result.Text);
+            }
+
+            var transcription = resultText.ToString().Trim();
+
+            stopwatch.Stop();
+
+            _logger?.LogInformation(
+                "Whisper transcription completed. ElapsedMs: {ElapsedMilliseconds}, CharacterCount: {CharacterCount}",
+                stopwatch.ElapsedMilliseconds,
+                transcription.Length);
+
+            return transcription;
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            stopwatch.Stop();
+
+            _logger?.LogInformation(
+                "Whisper transcription canceled. ElapsedMs: {ElapsedMilliseconds}",
+                stopwatch.ElapsedMilliseconds);
+
+            throw;
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+
+            _logger?.LogError(
+                ex,
+                "Whisper transcription failed. ElapsedMs: {ElapsedMilliseconds}",
+                stopwatch.ElapsedMilliseconds);
+
+            throw;
+        }
     }
 
     public void Dispose()
