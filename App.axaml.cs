@@ -7,6 +7,7 @@ using LocalLlmDesktop.ViewModels;
 using LocalLlmDesktop.Views;
 using System;
 using System.Net.Http;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop;
 
@@ -15,6 +16,8 @@ public partial class App : Application
     private HttpClient? _httpClient;
     private HttpClient? _voicevoxHttpClient;
     private VoiceServiceInitializationResult? _voiceServiceInitializationResult;
+    private ILoggerFactory? _loggerFactory;
+    private ILogger<App>? _logger;
 
     public override void Initialize()
     {
@@ -25,6 +28,11 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            _loggerFactory = AppLogging.CreateLoggerFactory();
+            _logger = _loggerFactory.CreateLogger<App>();
+
+            _logger.LogInformation("Application starting.");
+
             var settingsStore = new UserSettingsStore();
             var settings = settingsStore.LoadOrCreate();
 
@@ -154,8 +162,9 @@ public partial class App : Application
                 catch (Exception ex)
                 {
                     // 終了処理で例外が発生してもウィンドウを閉じられるようにする
-                    Console.Error.WriteLine(
-                        $"Application shutdown error: {ex}");
+                    _logger?.LogError(
+                        ex,
+                        "Application shutdown error.");
                 }
                 finally
                 {
@@ -165,6 +174,8 @@ public partial class App : Application
 
             desktop.Exit += (_, _) =>
             {
+                _logger?.LogInformation("Application stopping.");
+
                 try
                 {
                     _voiceServiceInitializationResult?.Dispose();
@@ -177,7 +188,14 @@ public partial class App : Application
                     }
                     finally
                     {
-                        _voicevoxHttpClient?.Dispose();
+                        try
+                        {
+                            _voicevoxHttpClient?.Dispose();
+                        }
+                        finally
+                        {
+                            _loggerFactory?.Dispose();
+                        }
                     }
                 }
             };
