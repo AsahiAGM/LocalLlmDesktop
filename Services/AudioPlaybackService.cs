@@ -474,7 +474,7 @@ public class AudioPlaybackService : IAudioPlaybackService
             {
                 await SkipExactlyAsync(
                     stream,
-                    chunkSize + (chunkSize % 2),
+                    (long)chunkSize + (chunkSize % 2),
                     cancellationToken);
             }
         }

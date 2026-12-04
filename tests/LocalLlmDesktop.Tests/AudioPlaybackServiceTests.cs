@@ -206,6 +206,113 @@ public class AudioPlaybackServiceTests
         await playTask;
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task PlayAsync_skips_unknown_chunks_with_correct_padding(
+        uint chunkSize)
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var audioStream =
+            CreateWaveStreamWithUnknownChunk(chunkSize);
+
+        var playTask = service.PlayAsync(audioStream);
+
+        await player.PlayCalled.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        player.Complete();
+
+        await playTask;
+    }
+
+    [Fact]
+    public async Task PlayAsync_throws_when_unknown_chunk_size_overflows_during_padding_calculation()
+    {
+        var data = new byte[20];
+
+        "RIFF"u8.CopyTo(data.AsSpan(0, 4));
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(4, 4),
+            uint.MaxValue);
+
+        "WAVE"u8.CopyTo(data.AsSpan(8, 4));
+        "JUNK"u8.CopyTo(data.AsSpan(12, 4));
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(16, 4),
+            uint.MaxValue);
+
+        using var audioStream = new MemoryStream(
+            data,
+            writable: false);
+
+        var service = new AudioPlaybackService();
+
+        var exception = await Assert.ThrowsAsync<EndOfStreamException>(
+            () => service.PlayAsync(audioStream));
+
+        Assert.Equal(
+            "Unexpected end of WAV chunk.",
+            exception.Message);
+    }
+
+    private static MemoryStream CreateWaveStreamWithUnknownChunk(
+    uint chunkSize)
+    {
+        var paddedChunkSize = (int)(chunkSize + (chunkSize % 2));
+        var dataOffset = 44 + paddedChunkSize;
+        var dataLength = 320;
+
+        var data = new byte[dataOffset + 8 + dataLength];
+
+        "RIFF"u8.CopyTo(data.AsSpan(0, 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(4, 4),
+            (uint)(data.Length - 8));
+
+        "WAVE"u8.CopyTo(data.AsSpan(8, 4));
+
+        "fmt "u8.CopyTo(data.AsSpan(12, 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(16, 4),
+            16);
+
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            data.AsSpan(20, 2),
+            1);
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            data.AsSpan(22, 2),
+            1);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(24, 4),
+            16000);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(28, 4),
+            32000);
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            data.AsSpan(32, 2),
+            2);
+        BinaryPrimitives.WriteUInt16LittleEndian(
+            data.AsSpan(34, 2),
+            16);
+
+        "JUNK"u8.CopyTo(data.AsSpan(36, 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(40, 4),
+            chunkSize);
+
+        "data"u8.CopyTo(data.AsSpan(dataOffset, 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(dataOffset + 4, 4),
+            (uint)dataLength);
+
+        return new MemoryStream(data, writable: false);
+    }
+
     private static MemoryStream CreateTestWaveStream()
     {
         using var stream = new MemoryStream();
