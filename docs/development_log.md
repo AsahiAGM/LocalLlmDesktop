@@ -1,6 +1,17 @@
 # LocalLlmDesktop - Development Log
 
 ### 0. 開発時に従うこと
+- ソースコードはリポジトリの最新コミットから参照し、ユーザーにIDEからのペーストを頼まないこと。testsなどGitの追跡範囲外のソースのみにしてください
+- ビルドテスト行う際は`testbuildlld`コマンドを実行します。.ps1つまり＄PROFILEに定義したコマンドです。
+```
+PS C:\Users\Asahi\Development\LocalLlmDesktop> (Get-Command testbuildlld).definition
+
+        dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj
+        dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj -c Release
+        dotnet build .\LocalLlmDesktop.csproj -c Release
+
+```
+
 コード変更を提示する際は、必ず次の情報を併記します。
 - プロジェクト内パス
 - 対象クラス

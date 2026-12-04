@@ -185,6 +185,27 @@ public class AudioPlaybackServiceTests
             TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task PlayAsync_completes_when_unknown_length_audio_reaches_eof()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var audioStream = CreateEofTestWaveStream();
+
+        var playTask = service.PlayAsync(audioStream);
+
+        await player.PlayCalled.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        await audioStream.EofReached.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        player.Complete();
+
+        await playTask;
+    }
+
     private static MemoryStream CreateTestWaveStream()
     {
         using var stream = new MemoryStream();
@@ -241,6 +262,124 @@ public class AudioPlaybackServiceTests
             uint.MaxValue);
 
         return new BlockingReadStream(data);
+    }
+
+    private static EofTrackingStream CreateEofTestWaveStream()
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new WaveFileWriter(
+            stream,
+            new WaveFormat(16000, 16, 1)))
+        {
+            writer.Write(new byte[320]);
+        }
+
+        var data = stream.ToArray();
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(40, 4),
+            uint.MaxValue);
+
+        return new EofTrackingStream(data);
+    }
+
+        private sealed class EofTrackingStream : Stream
+    {
+        private readonly MemoryStream _innerStream;
+
+        public EofTrackingStream(byte[] data)
+        {
+            _innerStream = new MemoryStream(
+                data,
+                writable: false);
+        }
+
+        public TaskCompletionSource<bool> EofReached { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length =>
+            throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            var bytesRead = _innerStream.Read(
+                buffer,
+                offset,
+                count);
+
+            if (bytesRead == 0)
+            {
+                EofReached.TrySetResult(true);
+            }
+
+            return bytesRead;
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            var bytesRead = await _innerStream.ReadAsync(
+                buffer,
+                cancellationToken);
+
+            if (bytesRead == 0)
+            {
+                EofReached.TrySetResult(true);
+            }
+
+            return bytesRead;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(
+            long offset,
+            SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _innerStream.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class BlockingReadStream : Stream
