@@ -111,7 +111,14 @@ public partial class App : Application
             if (resolution.IsSuccess)
             {
                 _httpClient = OllamaHttpClientFactory.Create(resolution.BaseAddress!);
-                chatService = new OllamaService(_httpClient);
+
+                var ollamaLogger =
+                    _loggerFactory!.CreateLogger<OllamaService>();
+
+                chatService = new OllamaService(
+                    _httpClient,
+                    ollamaLogger);
+
                 viewModel = new MainViewModel(
                     chatService,
                     configurationWarning: configurationWarning,
