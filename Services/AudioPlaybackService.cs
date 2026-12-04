@@ -284,6 +284,12 @@ public class AudioPlaybackService : IAudioPlaybackService
 
                 if (bytesRead == 0)
                 {
+                    if (dataLength != long.MaxValue)
+                    {
+                        throw new EndOfStreamException(
+                            "Unexpected end of WAV audio data.");
+                    }
+
                     break;
                 }
 

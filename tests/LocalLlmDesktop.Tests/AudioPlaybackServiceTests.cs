@@ -134,6 +134,24 @@ public class AudioPlaybackServiceTests
     }
 
     [Fact]
+    public async Task PlayAsync_throws_when_finite_audio_data_ends_early()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var audioStream = CreateTruncatedTestWaveStream();
+
+        var exception = await Assert.ThrowsAsync<EndOfStreamException>(
+            () => service.PlayAsync(audioStream));
+
+        Assert.Equal(
+            "Unexpected end of WAV audio data.",
+            exception.Message);
+
+        Assert.Equal(1, player.StopCallCount);
+    }
+
+    [Fact]
     public async Task PlayAsync_cancels_producer_when_playback_fails()
     {
         var expectedException = new InvalidOperationException(
@@ -180,6 +198,28 @@ public class AudioPlaybackServiceTests
 
         return new MemoryStream(
             stream.ToArray(),
+            writable: false);
+    }
+
+    private static MemoryStream CreateTruncatedTestWaveStream()
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new WaveFileWriter(
+            stream,
+            new WaveFormat(16000, 16, 1)))
+        {
+            writer.Write(new byte[6400]);
+        }
+
+        var data = stream.ToArray();
+
+        Array.Resize(
+            ref data,
+            data.Length - 2400);
+
+        return new MemoryStream(
+            data,
             writable: false);
     }
 
