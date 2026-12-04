@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using LocalLlmDesktop.Services;
 using Xunit;
 using NAudio.Wave;
+using System.Buffers.Binary;
 
 namespace LocalLlmDesktop.Tests;
 
@@ -132,6 +133,40 @@ public class AudioPlaybackServiceTests
         Assert.Same(expectedException, exception.InnerException);
     }
 
+    [Fact]
+    public async Task PlayAsync_cancels_producer_when_playback_fails()
+    {
+        var expectedException = new InvalidOperationException(
+            "Simulated playback failure.");
+
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var audioStream = CreateBlockingTestWaveStream();
+
+        var playTask = service.PlayAsync(audioStream);
+
+        await player.PlayCalled.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        await audioStream.ReadBlocked.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        player.Complete(expectedException);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => playTask);
+
+        Assert.Equal(
+            "Audio playback failed.",
+            exception.Message);
+
+        Assert.Same(expectedException, exception.InnerException);
+
+        await audioStream.ReadCancellation.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+    }
+
     private static MemoryStream CreateTestWaveStream()
     {
         using var stream = new MemoryStream();
@@ -147,11 +182,138 @@ public class AudioPlaybackServiceTests
             stream.ToArray(),
             writable: false);
     }
+
+    private static BlockingReadStream CreateBlockingTestWaveStream()
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new WaveFileWriter(
+            stream,
+            new WaveFormat(16000, 16, 1)))
+        {
+            writer.Write(new byte[3200]);
+        }
+
+        var data = stream.ToArray();
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data.AsSpan(40, 4),
+            uint.MaxValue);
+
+        return new BlockingReadStream(data);
+    }
+
+    private sealed class BlockingReadStream : Stream
+    {
+        private readonly MemoryStream _innerStream;
+
+        public BlockingReadStream(byte[] data)
+        {
+            _innerStream = new MemoryStream(
+                data,
+                writable: false);
+        }
+
+        public TaskCompletionSource<bool> ReadBlocked { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> ReadCancellation { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length =>
+            throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            return _innerStream.Read(buffer, offset, count);
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            var bytesRead = await _innerStream.ReadAsync(
+                buffer,
+                cancellationToken);
+
+            if (bytesRead > 0)
+            {
+                return bytesRead;
+            }
+
+            ReadBlocked.TrySetResult(true);
+
+            try
+            {
+                await Task.Delay(
+                    Timeout.InfiniteTimeSpan,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                ReadCancellation.TrySetResult(true);
+                throw;
+            }
+
+            return 0;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _innerStream.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
     private sealed class FakeWavePlayer : IWavePlayer
     {
         public int StopCallCount { get; private set; }
 
         public Exception? StopException { get; init; }
+
+        public TaskCompletionSource<bool> PlayCalled { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public PlaybackState PlaybackState { get; private set; }
 
@@ -169,6 +331,7 @@ public class AudioPlaybackServiceTests
         public void Play()
         {
             PlaybackState = PlaybackState.Playing;
+            PlayCalled.TrySetResult(true);
         }
 
         public void Pause()
