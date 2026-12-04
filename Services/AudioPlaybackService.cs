@@ -4,6 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Runtime.Versioning;
 using NAudio.Wave;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace LocalLlmDesktop.Services;
 
@@ -11,21 +13,26 @@ namespace LocalLlmDesktop.Services;
 public class AudioPlaybackService : IAudioPlaybackService
 {
     private readonly Func<IWavePlayer> _outputFactory;
+    private readonly ILogger<AudioPlaybackService>? _logger;
 
-    public AudioPlaybackService()
-        : this(() => new WaveOut())
+    public AudioPlaybackService(
+        ILogger<AudioPlaybackService>? logger = null)
+        : this(() => new WaveOut(), logger)
     {
     }
 
-    public AudioPlaybackService(Func<IWavePlayer> outputFactory)
+    public AudioPlaybackService(
+        Func<IWavePlayer> outputFactory,
+        ILogger<AudioPlaybackService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(outputFactory);
         _outputFactory = outputFactory;
+        _logger = logger;
     }
 
     public async Task PlayAsync(
-        byte[] audioData,
-        CancellationToken cancellationToken = default)
+    byte[] audioData,
+    CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(audioData);
 
@@ -38,51 +45,88 @@ public class AudioPlaybackService : IAudioPlaybackService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var stream = new MemoryStream(
-            audioData,
-            writable: false);
+        var stopwatch = Stopwatch.StartNew();
 
-        using var reader = new WaveFileReader(stream);
-        using var output = _outputFactory();
+        _logger?.LogInformation(
+            "Audio playback started. AudioBytes: {AudioBytes}",
+            audioData.Length);
 
-        var playbackStopped =
-            new TaskCompletionSource<Exception?>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-        output.PlaybackStopped += (_, e) =>
+        try
         {
-            playbackStopped.TrySetResult(e.Exception);
-        };
+            using var stream = new MemoryStream(
+                audioData,
+                writable: false);
 
-        output.Init(reader);
-        output.Play();
+            using var reader = new WaveFileReader(stream);
+            using var output = _outputFactory();
 
-        using var cancellationRegistration =
-            cancellationToken.Register(() =>
+            var playbackStopped =
+                new TaskCompletionSource<Exception?>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+
+            output.PlaybackStopped += (_, e) =>
             {
-                try
+                playbackStopped.TrySetResult(e.Exception);
+            };
+
+            output.Init(reader);
+            output.Play();
+
+            using var cancellationRegistration =
+                cancellationToken.Register(() =>
                 {
-                    output.Stop();
-                }
-                catch (Exception exception)
-                {
-                    playbackStopped.TrySetException(
-                        new InvalidOperationException(
-                            "Failed to stop audio playback.",
-                            exception));
-                }
-            });
+                    try
+                    {
+                        output.Stop();
+                    }
+                    catch (Exception exception)
+                    {
+                        playbackStopped.TrySetException(
+                            new InvalidOperationException(
+                                "Failed to stop audio playback.",
+                                exception));
+                    }
+                });
 
-        var playbackError = await playbackStopped.Task
-            .ConfigureAwait(false);
+            var playbackError = await playbackStopped.Task
+                .ConfigureAwait(false);
 
-        cancellationToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
 
-        if (playbackError is not null)
+            if (playbackError is not null)
+            {
+                throw new InvalidOperationException(
+                    "Audio playback failed.",
+                    playbackError);
+            }
+
+            stopwatch.Stop();
+
+            _logger?.LogInformation(
+                "Audio playback completed. ElapsedMs: {ElapsedMilliseconds}",
+                stopwatch.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
         {
-            throw new InvalidOperationException(
-                "Audio playback failed.",
-                playbackError);
+            stopwatch.Stop();
+
+            _logger?.LogInformation(
+                "Audio playback canceled. ElapsedMs: {ElapsedMilliseconds}",
+                stopwatch.ElapsedMilliseconds);
+
+            throw;
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+
+            _logger?.LogError(
+                ex,
+                "Audio playback failed. ElapsedMs: {ElapsedMilliseconds}",
+                stopwatch.ElapsedMilliseconds);
+
+            throw;
         }
     }
 }

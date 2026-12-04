@@ -102,10 +102,16 @@ public partial class App : Application
                     voiceInputLogger);
             }
 
-            IAudioPlaybackService? audioPlaybackService =
-                OperatingSystem.IsWindows()
-                    ? new AudioPlaybackService()
-                    : null;
+            IAudioPlaybackService? audioPlaybackService = null;
+
+            if (OperatingSystem.IsWindows())
+            {
+                var audioPlaybackLogger =
+                    _loggerFactory.CreateLogger<AudioPlaybackService>();
+
+                audioPlaybackService = new AudioPlaybackService(
+                    logger: audioPlaybackLogger);
+            }
 
             var configurationWarning = resolution.Warning;
 
