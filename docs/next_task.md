@@ -123,124 +123,8 @@ var dataLength = chunkSize == uint.MaxValue
 
 ただし、この特殊ケースの正常終了は、まだ専用テストで保証されていません。
 
-## **3.3 現在のテスト**
 
-`tests/LocalLlmDesktop.Tests/AudioPlaybackServiceTests.cs`
-
-[AudioPlaybackServiceTests.cs](https://github.com/AsahiAGM/LocalLlmDesktop/blob/ai_driven_dev/tests/LocalLlmDesktop.Tests/AudioPlaybackServiceTests.cs?utm_source=chatgpt.com)
-
-確認できたテストには以下があります。
-
-| テスト                                                    | 検証内容              |
-| ------------------------------------------------------ | ----------------- |
-| `PlayAsync_cancels_during_playback`                    | 再生中のキャンセル         |
-| `PlayAsync_throws_when_stop_fails_during_cancellation` | 停止失敗              |
-| `PlayAsync_throws_when_playback_stopped_with_error`    | 再生エラー             |
-| `PlayAsync_throws_when_finite_audio_data_ends_early`   | 有限サイズのデータ欠損       |
-| `PlayAsync_cancels_producer_when_playback_fails`       | 再生失敗時の読み込み処理キャンセル |
-
-特に最後のテストでは、`uint.MaxValue` を設定したWAVデータを使っています。
-
-しかし、これはEOFによる正常終了を確認するテストではありません。
-
-EOF到達時に読み込み処理をキャンセルする動作を検証しています。
-
-ここに今回の追加検証の必要性があります。
-
-# **4. 次の作業：STEP24-2-2 追加検証**
-
-次の着手対象
-
-`uint.MaxValue`**&#x20;のWAVデータチャンクが正常にEOFへ到達するケースのテスト**
-
-## **4.1 検証目的**
-
-現在の実装では、
-
-```
-if (bytesRead == 0)
-{
-    if (dataLength != long.MaxValue)
-    {
-        throw new EndOfStreamException(
-            "Unexpected end of WAV audio data.");
-    }
-
-    break;
-}
-```
-
-という処理になっています。
-
-ここで確認したいのは次の2点です。
-
-1. `uint.MaxValue` が指定された場合、EOFを正常終了として扱うこと。
-2. EOF到達後、再生処理が正常に終了できること。
-
-通常の有限サイズのWAVデータでは、この分岐を通りません。
-
-したがって、専用のテストが必要です。
-
-## **4.2 テストの構成**
-
-既存の `BlockingReadStream` を参考に、EOFを返す非Seek可能なストリームを用意します。
-
-処理イメージ：
-
-```
-テスト用WAVデータ生成
-    |
-    v
-dataチャンクサイズを
-uint.MaxValue に変更
-    |
-    v
-非Seek可能なStreamとして提供
-    |
-    v
-AudioPlaybackService.PlayAsync()
-    |
-    v
-PCMデータ読み込み
-    |
-    v
-EOF到達
-    |
-    v
-正常終了として処理
-    |
-    v
-再生終了通知
-    |
-    v
-PlayAsync正常完了
-```
-
-注意点として、既存の `FakeWavePlayer` は自動的に再生完了を通知しません。
-
-そのため、テスト側でEOF到達と再生完了を適切に同期させる必要があります。
-
-## **4.3 期待するテスト**
-
-新しいテスト名の候補：
-
-```
-PlayAsync_completes_when_unknown_length_audio_reaches_eof
-```
-
-検証項目：
-
-- `uint.MaxValue` のデータチャンクを認識する。
-- 実際の音声データを読み込む。
-- EOFを正常終了として処理する。
-- `EndOfStreamException` が発生しない。
-- 再生完了後に `PlayAsync` が正常終了する。
-
-今回はテストの追加を先に行います。
-
-既存実装の修正が必要かどうかは、実行結果を確認してから判断します。
-
-# **5. その後の作業順序**
+# **4. その後の作業順序**
 
 今回のテストが成功した場合、以下の順序で進めます。
 
@@ -266,7 +150,7 @@ PlayAsync_completes_when_unknown_length_audio_reaches_eof
 
    Debug・Release・実機・長時間利用を検証する。
 
-# **6. 今後の開発における運用方針**
+# **5. 今後の開発における運用方針**
 
 開発ログ冒頭の注意事項を確認しました。今後のコード変更指示では、以下を必ず守ります。
 
@@ -309,15 +193,3 @@ Push後のGitHubソースレビュー
 開発ログについては、各STEP完了時に総括してから更新します。TASK単位で完了しただけでは、STEP全体を完了扱いにしません。
 
 なお、GitHubのファイル内容は確認できましたが、今回取得できたコミット検索結果には古い履歴が混在していたため、最新コミットのSHAについては確定情報として扱いません。
-
-## **次のアクション**
-
-まずは今回のテストを追加しましょう。
-
-**今回は既存の&#x20;**`AudioPlaybackServiceTests.cs`**&#x20;にテストを1件追加する作業です。**
-
-既存テストの構造を再利用し、テスト用ストリームと `FakeWavePlayer` の同期方法を検討してから変更します。
-
-まだ本体コードの変更は指示しません。テストで既存実装の正常終了を保証できるかを先に確認します。
-
-これを今回の引き継ぎ地点とします。
