@@ -260,6 +260,28 @@ public class AudioPlaybackServiceTests
             exception.Message);
     }
 
+    [Fact]
+    public async Task PlayAsync_reads_wave_stream_when_reads_return_partial_data()
+    {
+        var player = new FakeWavePlayer();
+        var service = new AudioPlaybackService(() => player);
+
+        using var audioStream = new PartialReadStream(
+            CreateWaveStreamWithUnknownChunk(3),
+            maxReadSize: 3);
+
+        var playTask = service.PlayAsync(audioStream);
+
+        await player.PlayCalled.Task.WaitAsync(
+            TimeSpan.FromSeconds(5));
+
+        player.Complete();
+
+        await playTask;
+
+        Assert.True(audioStream.ReadCallCount > 1);
+    }
+
     private static MemoryStream CreateWaveStreamWithUnknownChunk(
     uint chunkSize)
     {
@@ -369,6 +391,106 @@ public class AudioPlaybackServiceTests
             uint.MaxValue);
 
         return new BlockingReadStream(data);
+    }
+
+    private sealed class PartialReadStream : Stream
+    {
+        private readonly Stream _innerStream;
+        private readonly int _maxReadSize;
+
+        public int ReadCallCount { get; private set; }
+
+        public PartialReadStream(
+            Stream innerStream,
+            int maxReadSize)
+        {
+            ArgumentNullException.ThrowIfNull(innerStream);
+
+            if (maxReadSize <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxReadSize));
+            }
+
+            _innerStream = innerStream;
+            _maxReadSize = maxReadSize;
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length =>
+            throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            ReadCallCount++;
+
+            return _innerStream.Read(
+                buffer,
+                offset,
+                Math.Min(count, _maxReadSize));
+        }
+
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            ReadCallCount++;
+
+            var limitedBuffer = buffer[
+                ..Math.Min(buffer.Length, _maxReadSize)];
+
+            return _innerStream.ReadAsync(
+                limitedBuffer,
+                cancellationToken);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(
+            long offset,
+            SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(
+            byte[] buffer,
+            int offset,
+            int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _innerStream.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     private static EofTrackingStream CreateEofTestWaveStream()
