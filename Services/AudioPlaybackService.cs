@@ -107,7 +107,6 @@ public class AudioPlaybackService : IAudioPlaybackService
                 audioStream,
                 bufferedProvider,
                 dataLength,
-                prebufferBytes,
                 producerError,
                 producerCancellation.Token);
 
@@ -261,7 +260,6 @@ public class AudioPlaybackService : IAudioPlaybackService
         Stream audioStream,
         BufferedWaveProvider bufferedProvider,
         long dataLength,
-        int prebufferBytes,
         TaskCompletionSource<Exception?> producerError,
         CancellationToken cancellationToken)
     {
