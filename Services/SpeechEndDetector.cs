@@ -15,6 +15,9 @@ public sealed class SpeechEndDetector
 
     private int _bufferedSamples;
 
+    internal TimeSpan? SpeechStart { get; private set; }
+    internal TimeSpan? SpeechEnd { get; private set; }
+
     private readonly ILogger<SpeechEndDetector>? _logger;
     private int _processedFrameCount;
     private Stopwatch? _speechStopwatch;
@@ -72,8 +75,29 @@ public sealed class SpeechEndDetector
                 continue;
             }
 
+            var frameStart = TimeSpan.FromSeconds(
+                (double)_processedFrameCount * _frameSampleCount / _sampleRate);
+
             var segments = _vadService.DetectSpeech(_frameBuffer);
             _processedFrameCount++;
+
+            foreach (var segment in segments)
+            {
+                var absoluteStart = frameStart + segment.Start;
+                var absoluteEnd = frameStart + segment.End;
+
+                if (SpeechStart is null
+                    || absoluteStart < SpeechStart.Value)
+                {
+                    SpeechStart = absoluteStart;
+                }
+
+                if (SpeechEnd is null
+                    || absoluteEnd > SpeechEnd.Value)
+                {
+                    SpeechEnd = absoluteEnd;
+                }
+            }
 
             var blockDuration = TimeSpan.FromSeconds(
                 (double)_frameSampleCount / _sampleRate);
@@ -122,5 +146,8 @@ public sealed class SpeechEndDetector
 
         _processedFrameCount = 0;
         _speechStopwatch = null;
+
+        SpeechStart = null;
+        SpeechEnd = null;
     }
 }
