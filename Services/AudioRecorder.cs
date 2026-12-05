@@ -31,13 +31,18 @@ public class AudioRecorder : IAudioRecorder
     private Exception? _processingError;
 
     private readonly ILogger<SpeechEndDetector>? _speechEndDetectorLogger;
+    private readonly Action<string, string>? _diagnosticCopy;
 
     public AudioRecorder(
         IVadService vadService,
         TimeSpan? requiredSilenceDuration = null,
-        ILogger<SpeechEndDetector>? speechEndDetectorLogger = null)
+        ILogger<SpeechEndDetector>? speechEndDetectorLogger = null,
+        Action<string, string>? diagnosticCopy = null)
     {
         _speechEndDetectorLogger = speechEndDetectorLogger;
+        _diagnosticCopy = diagnosticCopy;
+
+    // 以下は既存の処理を維持
 
         ArgumentNullException.ThrowIfNull(vadService);
 
@@ -246,7 +251,8 @@ public class AudioRecorder : IAudioRecorder
                 processingTask ?? Task.CompletedTask,
                 recordingError,
                 speechEndDetector,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                diagnosticCopy: _diagnosticCopy).ConfigureAwait(false);
         }
         finally
         {
@@ -266,7 +272,8 @@ public class AudioRecorder : IAudioRecorder
         Exception? recordingError,
         SpeechEndDetector speechEndDetector,
         CancellationToken cancellationToken,
-        Action<string?>? deleteFile = null)
+        Action<string?>? deleteFile = null,
+        Action<string, string>? diagnosticCopy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
         ArgumentNullException.ThrowIfNull(processingTask);
@@ -301,6 +308,9 @@ public class AudioRecorder : IAudioRecorder
             cancellationToken.ThrowIfCancellationRequested();
         }
 
+        // Preserve the original recording before trimming.
+        diagnosticCopy?.Invoke(inputPath, "before");
+
         var outputPath = Path.Combine(
             Path.GetTempPath(),
             $"LocalLlmDesktop-{Guid.NewGuid():N}-trimmed.wav");
@@ -322,6 +332,11 @@ public class AudioRecorder : IAudioRecorder
             delete(inputPath);
             throw;
         }
+
+        // Preserve the finalized recording before temporary-file cleanup.
+        diagnosticCopy?.Invoke(
+            finalizedPath,
+            "trimmed-after");
 
         // Trimming itself is not cancellable.
         // If cancellation was requested during trimming, delete the result.

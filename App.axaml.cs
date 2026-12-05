@@ -6,6 +6,7 @@ using LocalLlmDesktop.Services;
 using LocalLlmDesktop.ViewModels;
 using LocalLlmDesktop.Views;
 using System;
+using System.IO;
 using System.Net.Http;
 using Microsoft.Extensions.Logging;
 
@@ -92,10 +93,16 @@ public partial class App : Application
                 var speechEndDetectorLogger =
                     _loggerFactory.CreateLogger<SpeechEndDetector>();
 
+                var audioRecorderLogger =
+                    _loggerFactory.CreateLogger<AudioRecorder>();
+
+                var diagnosticCopy = CreateAudioDiagnosticCopy(_logger);
+
                 var audioRecorder = new AudioRecorder(
                     _voiceServiceInitializationResult.VadService!,
                     requiredSilenceDuration,
-                    speechEndDetectorLogger);
+                    speechEndDetectorLogger,
+                    diagnosticCopy);
 
                 var voiceInputLogger =
                     _loggerFactory.CreateLogger<VoiceInputService>();
@@ -251,5 +258,50 @@ public partial class App : Application
             args,
             environmentValue,
             settings);
+    }
+
+    private static Action<string, string>? CreateAudioDiagnosticCopy(
+    ILogger? logger)
+    {
+        var directory = Environment.GetEnvironmentVariable(
+            "LOCALLLMDESKTOP_AUDIO_DIAGNOSTICS_DIR");
+
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            return null;
+        }
+
+        return (sourcePath, suffix) =>
+        {
+            try
+            {
+                Directory.CreateDirectory(directory);
+
+                var sourceName = Path.GetFileNameWithoutExtension(
+                    sourcePath);
+
+                var destinationPath = Path.Combine(
+                    directory,
+                    $"{sourceName}-{suffix}.wav");
+
+                File.Copy(
+                    sourcePath,
+                    destinationPath,
+                    overwrite: false);
+
+                logger?.LogInformation(
+                    "Audio diagnostic copy saved. Stage: {Stage}, Path: {Path}",
+                    suffix,
+                    destinationPath);
+            }
+            catch (Exception ex)
+            {
+                // Diagnostic failure must not interrupt normal audio input.
+                logger?.LogWarning(
+                    ex,
+                    "Failed to save audio diagnostic copy. Stage: {Stage}",
+                    suffix);
+            }
+        };
     }
 }
