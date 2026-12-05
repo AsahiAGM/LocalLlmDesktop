@@ -1,2150 +1,307 @@
-# LocalLlmDesktop - Development Log
 
-### 0. 開発時に従うこと
-- ソースコードはリポジトリの最新コミットから参照し、ユーザーにIDEからのペーストを頼まないこと。testsなどGitの追跡範囲外のソースのみにしてください
-- ビルドテスト行う際は`testbuildlld`コマンドを実行します。.ps1つまり＄PROFILEに定義したコマンドです。
-```
-PS C:\Users\Asahi\Development\LocalLlmDesktop> (Get-Command testbuildlld).definition
+# Development Log
 
-        dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj
-        dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj -c Release
-        dotnet build .\LocalLlmDesktop.csproj -c Release
+## 1. Document Purpose
 
-```
+This document records the actual development history of LocalLlmDesktop.
 
-コード変更を提示する際は、必ず次の情報を併記します。
-- プロジェクト内パス
-- 対象クラス
-- 対象メソッド・プロパティ
-- 変更位置の目印
-- 変更前・変更後のコード
+It is the authoritative source for:
 
-development_logの更新は各STEPが完了した際にコンテキストを総括してから行い、
-出力はマークダウン形式で行い、ブロックで囲んでください。
-また、最後尾の更新履歴に以下のように追加できるように進捗をまとめてください。
-（例）
-| 2026-12-03 | STEP22完了：NAudioによる音声再生サービス実装、MainViewModel統合、再生状態UI追加、単体テストDebug86/86・Release88/88成功、実機で音声再生と誤送信なしを確認、GitHubレビュー完了 |
+- Completed implementation work.
+- Test execution results.
+- Defects and their causes.
+- Technical decisions.
+- Plan changes.
+- Additional tasks discovered during development.
+- Remaining technical issues.
 
-## STEP　STATUS
-| STEP | 内容 | 状態 |
-|---|---|---|
-| 16 | 音声基盤準備 | 完了 |
-| 17 | マイク録音 | 完了 |
-| 18 | Whisper音声認識 | 完了 |
-| 19 | 無音検出・自動区切り | 完了 |
-| 20 | 自動送信・チャット統合 | 完了 |
-| 21 | TTS方式選定・導入 | 完了 |
-| 22 | 音声再生・状態管理 | 完了 |
-| 23 | 音声入出力の統合・仕上げ | 完了 |
-| 24 |  |  |
+This document is a historical record, not the active development plan.
 
-## 2026-11-26：Ollama接続先の外部設定化と単体テスト環境の整備
+The implementation order and active task sequence are managed exclusively by `Plan.md`.
 
-### 1. 実施目的
+## 2. Maintenance Rules
 
-Ollamaの接続先URLがソースコード内に直接記述されている問題を解消し、実行環境に応じて接続先を変更できる構成にする。
+Update this document:
 
-あわせて、今回追加した接続先解決処理を継続的に検証できるよう、xUnitによる単体テスト環境を整備する。
+- When a meaningful Task is completed.
+- When a Step is completed.
+- Before a significant Push.
+- When an implementation decision changes.
+- When a defect or regression is discovered.
+- When a task must be added, removed, or reordered.
+- When an acceptance criterion is modified.
 
-### 2. 実施内容
+### Recording Rules
 
-#### 2.1 Ollama接続先の解決処理を実装
+1. Record what actually happened.
+2. Distinguish completed work from incomplete work.
+3. Record actual test results, not expected results.
+4. Record the cause of failures when established.
+5. Do not describe an assumption as a confirmed technical fact.
+6. Do not duplicate the entire current task sequence from `Plan.md`.
+7. Record plan modifications and explain why they were necessary.
+8. Preserve historical entries instead of rewriting history to match the current plan.
+9. Use dates and Step/Task identifiers for traceability.
+10. Do not mark an entire Step complete when only an individual Task is complete.
 
-`OllamaEndpointResolver` を追加し、Ollamaの接続先URLを複数の設定元から解決できるようにした。
+## 3. Historical Development
 
-接続先の優先順位は以下のとおり。
+### STEP24 - Voice Streaming Stability
 
-1. 起動引数 `--ollama-base-url`
-2. 環境変数 `LOCALLLM_OLLAMA_BASE_URL`
-3. ユーザー設定ファイル `settings.json`
-4. デフォルト値 `http://127.0.0.1:11434/`
+Status: In Progress
 
-上位の設定が存在する場合は、下位の設定より優先する。
+Objective:
 
-設定値が明示されているにもかかわらず無効だった場合、下位の設定へフォールバックせずエラーとして扱う。
+Improve the reliability of the voice-output streaming workflow and establish regression tests for WAV stream termination and playback completion.
 
-これにより、設定ミスが発生した場合に、意図しない接続先へ接続することを避ける。
+The active development order is maintained in `Plan.md`.
 
-#### 2.2 デフォルト接続先をループバックアドレスに変更
+#### STEP24-2 - WAV End-of-Stream Handling
 
-デフォルトの接続先を以下に設定した。
+##### STEP24-2-2 - uint.MaxValue Data Chunk EOF Test
 
-`http://127.0.0.1:11434/`
+Status: In Progress / Verification Required
 
-従来の開発環境固有のIPアドレスへの依存を解消し、アプリケーションとOllamaが同一のWindows環境で動作する場合の標準的な接続先とした。
+Objective:
 
-なお、ループバックアドレスはアプリケーション自身が属するネットワーク環境を指すため、WindowsとWSL2など異なるネットワーク環境を跨ぐ場合は別途接続先の設定が必要となる。
+Verify that WAV processing terminates normally when the `data` chunk size is represented by `uint.MaxValue` and the underlying stream reaches EOF.
 
-#### 2.3 ユーザー設定ファイルの読み込み処理を実装
+Implementation and test investigation:
 
-`UserSettingsStore` を追加し、ユーザーごとの設定ファイルから接続先を読み込めるようにした。
+- An EOF handling regression test was introduced.
+- The initial test failed because it expected `StopCallCount == 1`.
+- The observed failure did not establish a production implementation defect.
+- The assertion was identified as an incorrect expectation for the behavior being tested.
+- The test approach was revised to avoid relying on that internal call count.
 
-設定ファイルの形式：
+Revised test approach:
 
-```json
-{
-  "ollamaBaseUrl": "http://127.0.0.1:11434/"
-}
-```
+- Use a 320-byte audio payload.
+- Wait for EOF detection.
+- Wait for `PlayCalled`.
+- Explicitly complete the test player.
+- Await the playback task.
 
-設定ファイルの保存先：
+Verification history:
 
-- Windows：`%LOCALAPPDATA%/LocalLlmDesktop/settings.json`
-- XDG_CONFIG_HOMEが設定された環境：`$XDG_CONFIG_HOME/LocalLlmDesktop/settings.json`
-- それ以外の非Windows環境：`~/.config/LocalLlmDesktop/settings.json`
+- Previously observed Debug test result: 94/95 passed.
+- Previously observed Release test result: 96/97 passed.
+- The failure associated with the new EOF test was attributed to the incorrect Stop call count expectation.
 
-設定ファイルが存在しない場合は、未設定として扱う。
+Important:
 
-JSONの解析エラーやファイル読み込み権限などの問題が発生した場合は、エラー情報を返す。
+These are historical observations, not a declaration that the current branch has passed the complete test suite.
 
-#### 2.4 接続先URLの検証処理を実装
+The revised test must be executed again before this Task can be marked complete.
 
-接続先URLについて、以下の検証を行う。
+### STEP24-2-2 Remaining Verification
 
-- 絶対URLであること
-- スキームがHTTPまたはHTTPSであること
-- ホスト名が存在すること
-- URL末尾に必要なスラッシュを補完すること
+The following results must be recorded after execution:
 
-不正なURLを受け取った場合は、接続先の解決に失敗したものとして扱う。
-
-#### 2.5 アプリケーション起動時の接続先解決処理を変更
-
-`App.axaml.cs` から接続先解決処理を呼び出す構成に変更した。
-
-接続先の解決に成功した場合：
-
-1. 解決されたURLを使用してHTTPクライアントを生成する。
-2. `OllamaService` を生成する。
-3. `MainViewModel` にチャットサービスを渡す。
-4. アプリケーション終了時にHTTPクライアントを破棄する。
-
-接続先の解決に失敗した場合：
-
-1. `UnavailableChatService` を生成する。
-2. エラー情報を `MainViewModel` に渡す。
-3. 接続設定の問題をアプリケーション側で扱えるようにする。
-
-これにより、接続設定の問題とチャット処理そのものを分離した。
-
-#### 2.6 単体テスト環境を整備
-
-`tests/LocalLlmDesktop.Tests` にxUnitを使用したテストプロジェクトを追加・整備した。
-
-主な対応：
-
-- xUnitのパッケージ参照
-- テスト対象プロジェクトへの参照設定
-- テストソースがアプリケーション本体のコンパイル対象に混入しないよう設定
-- `InternalsVisibleTo` によるテストアセンブリからの内部メソッドへのアクセス許可
-- テストコードへのxUnit名前空間の追加
-
-### 3. 変更ファイル
-
-| ファイル | 変更内容 |
-|---|---|
-| `App.axaml.cs` | 起動時の接続先解決処理を追加 |
-| `LocalLlmDesktop.csproj` | テスト用ソースファイルを本体プロジェクトのコンパイル対象から除外 |
-| `Services/OllamaEndpointResolver.cs` | 接続先の優先順位判定、URL検証、起動引数処理 |
-| `Services/OllamaEndpointResolution.cs` | 接続先解決結果とエラー情報を管理 |
-| `Services/UserSettingsStore.cs` | ユーザー設定ファイルの読み込み |
-| `Properties/AssemblyInfo.cs` | テストアセンブリへの内部アクセス許可 |
-| `tests/LocalLlmDesktop.Tests/LocalLlmDesktop.Tests.csproj` | xUnitテストプロジェクトの構成 |
-| `tests/LocalLlmDesktop.Tests/OllamaEndpointResolverTests.cs` | 接続先解決処理の単体テスト |
-
-### 4. 設計上の判断
-
-#### 4.1 接続先をソースコードに固定しない
-
-接続先をコードから分離し、起動引数・環境変数・ユーザー設定ファイルから指定できる構成を採用した。
-
-これにより、開発環境や利用環境ごとにソースコードを変更する必要がなくなる。
-
-#### 4.2 デフォルト値にはループバックアドレスを採用
-
-同一ホスト上で動作するOllamaへの接続を基本とし、特定のLAN IPアドレスやWSL2の仮想ネットワークアドレスに依存しない構成とした。
-
-なお、接続先URLを外部設定化すること自体は認証やアクセス制御を提供するものではない。
-
-#### 4.3 接続先の解決処理を独立させる
-
-接続先の優先順位判定やURL検証を `OllamaEndpointResolver` に集約した。
-
-アプリケーション起動処理と設定値の解決処理を分離することで、個別のロジックを単体テストできるようにした。
-
-#### 4.4 テスト対象とアプリケーション本体を分離
-
-テストコードがアプリケーション本体のコンパイル対象に含まれる問題を修正した。
-
-また、テスト対象の内部メソッドを検証するため、`InternalsVisibleTo` を利用した。
-
-### 5. テスト結果
-
-2026-11-26、ローカル環境で以下を実行した。
-
-#### dotnet build
-
-<pre>
-LocalLlmDesktop net10.0 成功
-</pre>
-
-#### dotnet test
-
-<pre>
-テスト概要:
-合計: 15
-失敗数: 0
-成功数: 15
-スキップ済み数: 0
-</pre>
-
-<badge color="success">単体テスト 15 / 15 成功</badge>
-
-確認できた範囲：
-
-- 接続先の優先順位
-- デフォルト接続先
-- 不正なURLの拒否
-- 設定ファイル読み込みエラー
-- 起動引数の解析
-- URL末尾のスラッシュ補完
-- アプリケーション固有の起動引数の除外処理
-
-※今回のテストは接続先解決処理に対する単体テストである。アプリケーション全体の起動、Ollamaとの実際のHTTP通信、チャット機能の動作はまだ確認していない。
-
-### 6. 残課題・未確認事項
-
-1. アプリケーションを起動し、デフォルト設定でOllamaに接続できるか確認する。
-2. 起動引数・環境変数・ユーザー設定ファイルによる接続先変更を実環境で検証する。
-3. 接続先が無効な場合の画面表示とユーザーへのエラー通知を確認する。
-4. WindowsとWSL2間の接続が必要な場合の設定方法を整理する。
-5. `ExcludeOwnArguments` がAvalonia側の起動引数処理と適切に連携しているか確認する。
-6. 設定ファイルの保存・編集機能は未実装であり、現状は読み込みのみである。
-7. 複数の設定元が同時に指定された場合の実際の起動動作を検証する。
-
-### 7. 次のSTEP
-
-**STEP 2：Ollama接続先Resolverの設計・実装レビューと実通信確認**
-
-実施予定：
-
-1. 現在の実装について、クラス間の責任分担と依存関係を確認する。
-2. 接続先の解決からHTTPクライアント生成までの処理フローを確認する。
-3. 設定の優先順位と異常系の設計をレビューする。
-4. アプリケーションを起動し、Ollamaとの実際のHTTP通信を確認する。
-5. 必要に応じて設計・実装を修正する。
+- Revised EOF test result.
+- Debug test suite result.
+- Release test suite result.
+- Application build result, if production code was modified.
+- Any newly discovered regression.
+- Final acceptance decision.
+
+Do not mark this Task complete until the required verification is successful.
 
 ---
 
-## 2026-11-26 追記：STEP14 Ollama接続先Resolverの異常系設計と単体テスト拡充
+## 4. Plan Change History
 
-### 1. 実施目的
+This section records changes to the active plan.
 
-Ollama接続先の解決処理について、設定元ごとに異なるエラー処理方針を明確化する。
+A plan change must include:
 
-特に、起動引数・環境変数の明示的な設定ミスと、ユーザー設定ファイルの読み込み・記述上の問題を区別し、適切なフォールバックと警告処理を実装する。
+- Date.
+- Affected Step/Task.
+- Original plan.
+- Modified plan.
+- Reason for modification.
+- Impact on acceptance criteria.
+- Whether `Plan.md` was updated.
 
-また、設計方針を単体テストで検証できる状態にする。
+### Entry Template
 
-### 2. 実施内容
+#### YYYY-MM-DD - Plan Modification
 
-#### 2.1 接続先解決結果にWarningを追加
+Affected Task:
 
-`OllamaEndpointResolution` に `Warning` プロパティを追加した。
+Reason:
 
-これにより、接続先の解決結果を以下の3要素で管理できるようにした。
+Original:
 
-- `BaseAddress`：解決された接続先URL
-- `Error`：接続先を解決できなかった場合のエラー情報
-- `Warning`：フォールバックなど、処理は継続できるが通知すべき問題の情報
+Modified:
 
-ErrorとWarningを区別することで、設定ファイルに問題があってもアプリケーションを起動できる構成とした。
+Technical justification:
 
-#### 2.2 設定元ごとのエラー処理を明確化
+Impact:
 
-接続先の優先順位は従来どおり維持する。
-
-1. 起動引数 `--ollama-base-url`
-2. 環境変数 `LOCALLLM_OLLAMA_BASE_URL`
-3. ユーザー設定ファイル `settings.json`
-4. デフォルト値 `http://127.0.0.1:11434/`
-
-設定元ごとの処理方針を以下のように確定した。
-
-| 設定元・状態 | 処理 | 結果 |
-|---|---|---|
-| 起動引数が有効 | 指定URLを採用 | Success |
-| 起動引数が不正 | 下位設定へ進まず終了 | Error |
-| 環境変数が有効 | 指定URLを採用 | Success |
-| 環境変数が不正 | 下位設定へ進まず終了 | Error |
-| 設定ファイルのURLが有効 | 指定URLを採用 | Success |
-| 設定ファイルのURLが不正 | デフォルト値を採用 | Success + Warning |
-| 設定ファイルの読み込み失敗 | デフォルト値を採用 | Success + Warning |
-| 設定ファイルが存在しない | デフォルト値を採用 | Success |
-| 設定ファイルのURLが未設定・空文字・null | デフォルト値を採用 | Success |
-
-起動引数または環境変数が有効な場合、下位にある設定ファイルの問題は評価対象としない。
-
-一方、起動引数や環境変数に明示的な不正値が指定されている場合は、設定ミスを隠さないため、デフォルト値へのフォールバックを行わない。
-
-#### 2.3 Resolverの実装を変更
-
-`OllamaEndpointResolver` において、設定ファイル由来のエラーを `Failure` ではなく、デフォルト値とWarningを持つ `Success` として返すように変更した。
-
-また、設定ファイル内のURL検証には既存の `TryCreateBaseAddress()` を再利用した。
-
-これにより、URL検証ロジックの重複実装を避けながら、設定元ごとの異常系を分離した。
-
-### 3. 変更ファイル
-
-| ファイル | 変更内容 |
-|---|---|
-| `Services/OllamaEndpointResolution.cs` | Warningプロパティを追加し、Success時にWarningを保持できるよう変更 |
-| `Services/OllamaEndpointResolver.cs` | 設定ファイルの読み込み失敗・不正URLに対するフォールバックとWarning処理を追加 |
-| `tests/LocalLlmDesktop.Tests/OllamaEndpointResolverTests.cs` | 設定ファイルの異常系、優先順位、Warningの有無などのテストを追加・拡充 |
-
-### 4. 設計上の判断
-
-#### 4.1 ErrorとWarningを分離する
-
-起動引数や環境変数は、利用者が明示的に指定した設定である。
-
-その値が不正な場合、デフォルト値へ黙って切り替えると、利用者が意図しない接続先を使用する可能性がある。
-
-そのため、これらの設定元では不正値をErrorとして扱い、処理を中断する。
-
-一方、ユーザー設定ファイルは、ファイルの破損や記述ミスによってアプリケーション全体が起動できなくなることを避けるため、デフォルト値へフォールバックする。
-
-ただし、問題が発生した事実はWarningとして保持する。
-
-#### 4.2 設定の優先順位と短絡処理を維持する
-
-上位設定が有効であれば、下位設定を評価する必要はない。
-
-例えば、起動引数で有効なURLが指定されている場合、設定ファイルが破損していても接続先の解決には影響させない。
-
-これにより、優先順位の高い設定が正しく指定されているにもかかわらず、使用されない設定ファイルの問題によって警告やエラーが発生することを防ぐ。
-
-#### 4.3 URL検証処理を再利用する
-
-設定元ごとにURL検証処理を実装すると、検証条件の不一致や保守コストの増加につながる。
-
-そのため、既存の `TryCreateBaseAddress()` を共通のURL検証処理として利用する。
-
-設定元による違いは、検証結果を受け取った後のエラー処理・フォールバック処理で表現する。
-
-### 5. テスト結果
-
-2026-11-26、ローカル環境で以下を実行した。
-
-#### dotnet test
-
-```powershell
-dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj
-```
-
-テスト結果：
-
-```text
-合計: 35
-失敗数: 0
-成功数: 35
-スキップ済み数: 0
-```
-
-<badge color="success">単体テスト 35 / 35 成功</badge>
-
-主な確認項目：
-
-- 起動引数・環境変数・設定ファイルの優先順位
-- 起動引数・環境変数の不正値に対するError処理
-- 設定ファイルのJSON破損時のフォールバック
-- 設定ファイル内の不正URLに対するフォールバック
-- Warningの保持と、Warningが発生しない条件
-- 上位設定が有効な場合に下位設定の問題を無視すること
-- URL検証処理の正常系・異常系
-
-※この結果はローカル環境での単体テスト結果である。アプリケーション全体の起動や、Ollamaとの実際のHTTP通信を検証したものではない。
-
-### 6. 残課題・未確認事項
-
-1. Warningをアプリケーションの画面上で利用者に通知する処理は未実装。
-2. 設定ファイルの保存・編集機能は未実装。
-3. 起動引数・環境変数・設定ファイルを組み合わせた実環境での動作確認は未完了。
-4. デフォルト接続先を使用したOllamaとの実際のHTTP通信は別途検証が必要。
-5. WindowsとWSL2間の通信については、利用環境に応じた接続先設定が必要。
-
-### 7. 次のSTEP
-
-**STEP15：統合テスト・最終レビュー**
-
-実施予定：
-
-1. 接続先解決処理からHTTPクライアント生成までの統合的な動作確認。
-2. 起動引数・環境変数・設定ファイルによる接続先変更の確認。
-3. 不正な設定値や設定ファイル破損時の動作確認。
-4. ErrorとWarningのアプリケーション側での取り扱いの確認。
-5. 既存チャット機能への影響確認。
-6. 残課題と未確認事項の整理。
+`Plan.md` updated: Yes / No
 
 ---
-## 2026-11-27：STEP15 接続設定のUI統合・単体テスト・実環境検証
 
-### 1. 実施目的
+## 5. Technical Decision History
 
-STEP14で実装したOllama接続先Resolverについて、アプリケーションUIへのWarning伝播、ViewModelの状態管理、実環境での接続動作を検証する。
+Record decisions that materially affect implementation or future development.
 
-また、設定元ごとの優先順位と異常系の挙動を、単体テストおよび実環境テストによって確認する。
+Each entry should include:
 
-### 2. 実施内容
+- Date.
+- Related Step/Task.
+- Problem or uncertainty.
+- Decision.
+- Alternatives considered.
+- Reason for selection.
+- Consequences or limitations.
 
-#### 2.1 WarningのUI伝播（STEP15-A）
+### Entry Template
 
-設定ファイルに問題があった場合のWarningを、アプリケーションのUIに表示できるようにした。
+#### YYYY-MM-DD - Decision Title
 
-- App.axaml.csからWarningをMainViewModelへ渡す。
-- MainViewModelにConfigurationWarningプロパティを追加。
-- WarningはErrorと独立して管理する。
-- Warningが存在してもチャット送信を禁止しない。
-- Errorが存在する場合は従来どおりチャット送信を禁止する。
+Context:
 
-不正なURLを設定ファイルに指定し、Warning表示とデフォルトURLへのフォールバックを確認した。
+Decision:
 
-Warning表示中でもチャット送信が成功することを確認した。
+Alternatives:
 
-#### 2.2 ViewModel単体テスト（STEP15-B）
+Reason:
 
-MainViewModelTests.csを追加し、以下を検証した。
-
-- Warningが正しく保持されること。
-- null・空文字・空白文字がnullに正規化されること。
-- Warningが存在してもチャット送信可能であること。
-- Errorが存在する場合はチャット送信不可であること。
-
-#### 2.3 送信後のWarning維持（STEP15-C）
-
-チャット送信成功後もConfigurationWarningが維持されることをテストで確認した。
-
-StubChatServiceを使用し、実際のHTTP通信に依存しない形で検証した。
-
-#### 2.4 統合レビュー（STEP15-D）
-
-GitHub上の実装を対象に統合レビューを実施した。
-
-レビュー結果：
-
-- Critical：0件
-- Major：0件
-- Minor：2件
-
-Minor指摘：
-
-1. development_log.mdへのSTEP15実施内容の追記が必要。
-2. 環境変数が空文字・空白文字の場合のResolver単体テストが不足。
-
-2についてはSTEP15-Fでテストを追加し、対応を完了した。
-
-#### 2.5 実環境テスト（STEP15-E）
-
-Windows環境で、Ollamaとの実際のHTTP通信を使用して検証した。
-
-主な確認結果：
-
-| 検証項目 | 結果 |
-|---|---|
-| デフォルトURLによる起動・通信 | 成功 |
-| 設定ファイルの有効URL | 成功 |
-| 設定ファイルの不正URL | Warning表示、デフォルトへフォールバック、通信成功 |
-| 環境変数の有効URL | 起動・通信成功 |
-| 環境変数の不正URL | Error表示、送信不可 |
-| 起動引数の有効URL | 成功 |
-| 起動引数と不正な設定ファイルの組み合わせ | Warningなし、通信成功 |
-| 起動引数の不正URL | Error表示、送信不可 |
-| 通常設定への復帰 | 成功 |
-
-設定ファイルの有効URLと起動引数の有効URLの検証では、Windowsのnetsh interface portproxyを使用し、デフォルトとは異なるポート11435経由でOllamaへ接続した。
-
-これにより、指定した接続先が実際に採用されていることを確認した。
-
-検証終了後は以下を実施した。
-
-- テスト用settings.jsonを削除。
-- 追加したportproxyルールを削除。
-- 環境変数を解除。
-- 通常起動・チャット通信が正常に動作することを再確認。
-
-#### 2.6 環境変数の空文字・空白テスト（STEP15-F）
-
-OllamaEndpointResolverTests.csにTheoryテストを追加した。
-
-検証対象：
-
-- 環境変数が空文字の場合
-- 環境変数が空白文字のみの場合
-
-いずれも設定済みの不正値としてErrorになり、設定ファイルへフォールバックしないことを確認した。
-
-Resolver本体の実装変更は行っていない。
-
-### 3. 変更ファイル
-
-| ファイル | 変更内容 |
-|---|---|
-| App.axaml.cs | WarningをMainViewModelへ伝播 |
-| ViewModels/MainViewModel.cs | ConfigurationWarningの追加、WarningとErrorの独立管理 |
-| tests/LocalLlmDesktop.Tests/MainViewModelTests.cs | ViewModelのWarning・Error・送信動作テスト |
-| tests/LocalLlmDesktop.Tests/OllamaEndpointResolverTests.cs | 環境変数の空文字・空白テストを追加 |
-
-### 4. 設計上の判断
-
-#### 4.1 ErrorとWarningを独立して管理
-
-設定ファイルの問題はWarningとして扱い、デフォルトURLでアプリケーションの利用を継続できるようにした。
-
-一方、起動引数・環境変数の不正値はErrorとして扱い、下位設定へのフォールバックを禁止する。
-
-#### 4.2 Warningはチャット機能を停止させない
-
-Warningは設定上の問題を通知するものであり、接続先の解決自体は成功している。
-
-そのため、Warningの存在だけを理由にチャット送信を禁止しない。
-
-#### 4.3 設定元の優先順位を維持
-
-起動引数、環境変数、設定ファイル、デフォルト値の順序を維持する。
-
-上位設定が有効な場合、下位設定の問題は評価対象としない。
-
-### 5. テスト結果
-
-#### dotnet test
-
-実行コマンド：
-
-```powershell
-dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj
-```
----
-**一点、記録上の注意があります。** 環境変数の有効URLテストは通信成功していますが、デフォルトURLと同じloopback環境を使ったため、環境変数が採用されたことを通信先から独立して識別できたわけではありません。開発ログにもその制約を残しています。
-
-STEP15は、実装・単体テスト・実環境検証の一連の作業を完了した段階です。
-
-## 2026-12-02：STEP16〜18 音声基盤・マイク録音・Whisper音声認識の実装
-
-### 1. 実施目的
-
-LocalLlmDesktopを音声入出力対応のローカルLLMチャットアプリケーションにするため、音声処理の基盤を整備する。
-
-今回の開発では、既存のOllamaチャット機能を維持したまま、以下の機能を段階的に追加する。
-
-- マイクからの音声入力
-- Whisperによる日本語音声認識
-- 無音検出による発話の自動区切り
-- 認識結果の既存チャット処理への自動送信
-- TTSによる回答音声の生成・再生
-
-開発は45分単位のタスクに分割し、開発速度を優先する。各タスクは45分で完了を保証するものではなく、未完了の場合は次回に引き継ぐ方針とした。
-
-### 2. 実施内容
-
-#### 2.1 音声処理ライブラリの導入（STEP16）
-
-以下のライブラリを導入した。
-
-| ライブラリ | 用途 |
-|---|---|
-| Whisper.net 1.9.1 | 音声認識 |
-| Whisper.net.Runtime | Whisperネイティブランタイム |
-| Whisper.net.Runtime.Cuda | CUDA対応ランタイム |
-| NAudio 3.3.0 | マイク録音・音声データ処理 |
-
-アプリケーションは引き続きAvalonia 12.1.6 / .NET 10.0を使用する。
-
-音声処理の検証には、アプリケーション本体とは独立したProbeプロジェクトを使用する方針とした。
-
-これにより、音声処理の動作確認とアプリケーションへの統合を分離できるようにした。
-
-#### 2.2 CUDAランタイムの検証
-
-開発環境：
-
-- GPU：NVIDIA GeForce RTX 4070 12GB
-- CPU：AMD Ryzen 7 9700X
-- NVIDIA Driver：610.88
-- CUDA関連環境：CUDA UMD 13.3
-
-`tools/WhisperRuntimeProbe` を作成し、Whisper.netからCUDAランタイムをロードできることを確認した。
-
-検証内容：
-
-- Whisper CUDAランタイムのロード
-- GPUデバイスの認識
-- モデルファイルの読み込み
-- 音声ファイルの前処理
-- 日本語音声認識
-
-44.1kHz stereo 16-bitのWAVファイルを16kHz mono 16-bitへ変換し、Whisperへ渡す処理を検証した。
-
-CUDAランタイムのロードが成功し、GPUを使用した音声認識が可能であることを確認した。
-
-その後、large-v3-turboモデルを使用した実認識でもGPU利用を確認した。
-
-#### 2.3 マイク録音機能の実装（STEP17）
-
-NAudioを使用してマイク録音機能を実装した。
-
-実装した主な機能：
-
-- 録音開始
-- 録音停止
-- WAVファイルへの保存
-- 録音中の音声データ取得
-- キャンセル処理
-- 録音エラー処理
-- 録音停止後のリソース解放
-
-録音処理は `AudioRecorder` に集約し、インターフェース `IAudioRecorder` を用意した。
-
-録音機能の単体検証には `tools/AudioRecorderProbe` を使用した。
-
-#### 2.4 録音処理の検証
-
-以下を確認した。
-
-- 正常な録音開始・停止
-- 連続した録音操作
-- 2回目の停止要求の拒否
-- キャンセル時の処理
-- キャンセル時の一時WAVファイル削除
-- WAVヘッダーの妥当性
-
-正常録音を複数回実行し、WAVファイルが正しく生成されることを確認した。
-
-キャンセル時には一時ファイルが削除されることも確認した。
-
-#### 2.5 Whisper音声認識サービスの実装（STEP18）
-
-Whisperの処理をアプリケーション内の他の処理から分離するため、以下を追加した。
-
-- `Services/IWhisperService.cs`
-- `Services/WhisperService.cs`
-
-`IWhisperService` は録音済みWAVファイルのパスとCancellationTokenを受け取り、認識結果の文字列を返す非同期インターフェースとした。
-
-`WhisperService` の主な責務：
-
-- Whisperモデルの読み込み
-- WhisperProcessorの生成
-- 日本語認識設定
-- 音声ファイルの読み込み
-- 認識結果の結合
-- キャンセル処理
-- リソースの破棄
-
-初期設定では言語を `ja` に固定し、CUDAランタイムを優先する。
-
-#### 2.6 large-v3-turboによる実認識
-
-Whisperモデルとして `ggml-large-v3-turbo.bin` を使用した。
-
-モデルファイルはリポジトリに含めず、`/STT_Models/` を `.gitignore` で除外する。
-
-実際の日本語音声を使用して認識を行い、文字起こし結果が取得できることを確認した。
-
-GPU使用状況についても確認し、RTX 4070でCUDAを利用した認識処理が実行されることを確認した。
-
-### 3. 主要な設計判断
-
-#### 3.1 音声処理はProbeで先行検証する
-
-音声処理ライブラリはネイティブランタイム、GPU、音声デバイスなどの環境依存要素がある。
-
-そのため、アプリケーション本体へ直接組み込む前に独立Probeで検証する方針を採用した。
-
-#### 3.2 STTとTTSの責務を分離する
-
-音声認識と音声合成は別のサービスとして実装する。
-
-Whisperを使用するSTT側の実装方式を、今後採用するTTS方式に依存させない。
-
-#### 3.3 モデルファイルをGit管理対象にしない
-
-Whisperモデルは容量が大きいため、リポジトリには含めない。
-
-`STT_Models/` を `.gitignore` で除外し、各開発環境で個別に配置する。
-
-### 4. 変更・追加した主なファイル
-
-| ファイル | 内容 |
-|---|---|
-| `LocalLlmDesktop.csproj` | Whisper.net、CUDA Runtime、NAudioの参照 |
-| `Services/IAudioRecoder.cs` | 録音サービスのインターフェース |
-| `Services/AudioRecoder.cs` | マイク録音処理 |
-| `Services/IWhisperService.cs` | 音声認識サービスのインターフェース |
-| `Services/WhisperService.cs` | Whisper音声認識処理 |
-| `tools/WhisperRuntimeProbe/` | CUDAランタイム・音声認識の独立検証 |
-| `tools/AudioRecorderProbe/` | 録音処理の独立検証 |
-| `.gitignore` | 音声モデルとProbeのビルド生成物を除外 |
-
-※録音関連ファイル名は `AudioRecoder.cs` / `IAudioRecoder.cs` であり、ファイル名の綴りはRecorderではなくRecoderとなっている。
-
-### 5. STEP16〜18の完了状況
-
-- STEP16：音声基盤・依存関係の準備 — 完了
-- STEP17：マイク録音 — 完了
-- STEP18：Whisper音声認識 — 完了
-
-これらの段階では、音声入力から文字起こしまでの各機能を独立して検証できる状態になった。
+Consequences:
 
 ---
 
-## 2026-12-03：STEP19 無音検出・自動区切りの実装と実機検証
+## 6. Defect and Investigation History
 
-### 1. 実施目的
+Record significant defects, including cases where the initial hypothesis was incorrect.
 
-STEP17で実装したマイク録音と、STEP18で実装したWhisper音声認識を組み合わせ、発話終了を自動検出して録音を確定できるようにする。
+### Entry Template
 
-最終的には、利用者が発話を終えた後、手動で録音停止操作を行わなくても音声認識へ進める構成を目指す。
+#### YYYY-MM-DD - Defect Title
 
-今回の要件：
+Affected component:
 
-- 発話中と無音状態を判定する。
-- 一定時間の無音が続いたら録音を終了する。
-- 認識対象の音声をWAVファイルとして確定する。
-- Whisperへ渡せる音声データを保持する。
-- 録音を繰り返しても正常に動作する。
-- 自動キャリブレーションは実装しない。
-- VAD関連の設定値は外部JSONで管理する。
+Observed behavior:
 
-### 2. 実施内容
+Initial hypothesis:
 
-#### 2.1 RMS方式からVAD方式への変更
+Investigation:
 
-当初はRMS（音声信号の実効値）を使用した音量ベースの無音検出を実装した。
+Confirmed cause:
 
-しかし、マイク環境や入力音量によって判定閾値の調整が必要となり、固定閾値による判定では環境差への対応が難しいと判断した。
+Correction:
 
-そのため、RMS方式を最終採用せず、Whisper.netに含まれるSilero VADを使用する方式へ変更した。
+Verification:
 
-別途Silero VAD用のパッケージやONNX Runtimeは追加せず、Whisper.net 1.9.1のVAD APIを利用する。
+Remaining concerns:
 
-#### 2.2 Silero VADのAPI・動作検証
-
-`tools/VadProbe` を作成し、Whisper.netのVAD APIを独立して検証した。
-
-VADモデル：
-
-`STT_Models/ggml-silero-v6.2.0.bin`
-
-モデルは `WhisperGgmlDownloader.Default.GetGgmlSileroVadModelAsync()` で取得する。
-
-検証した主なAPI：
-
-- `WhisperVadFactory.FromPath()`
-- `CreateBuilder()`
-- `WithThreshold()`
-- `WithMinSpeechDuration()`
-- `DetectSpeech()`
-- `DetectSpeechNoReset()`
-- `ResetState()`
-- `GetSegments()`
-
-ファイル全体を一度に判定する方式と、音声を分割して逐次判定する方式を比較した。
-
-#### 2.3 ストリーミングVADの検証結果
-
-VADを分割入力で使用する場合、`DetectSpeechNoReset()` は内部状態を保持する一方、返される検出区間は入力ブロック単位で扱う必要があることを確認した。
-
-また、短い入力ブロックでは `minSpeechDuration` の設定によって発話区間が検出されない場合があることを確認した。
-
-比較検証では、以下の設定を使用した。
-
-| 項目 | 値 |
-|---|---|
-| サンプリングレート | 16kHz |
-| 入力ブロック | 500ms |
-| Threshold | 0.5 |
-| MinSpeechDuration | 100ms |
-
-検証結果：
-
-- ファイル全体の判定：約0.83〜2.81秒
-- ストリーミング判定：約0.82〜2.82秒
-
-発話開始・終了の検出時刻がほぼ一致することを確認した。
-
-この結果から、初期実装では500ms単位のブロック処理を採用する。
-
-なお、VADの内部状態は保持されるが、検出区間の時刻は入力ブロック内の相対時刻である。そのため、アプリケーション側でブロック単位の時間管理を行う必要がある。
-
-#### 2.4 VADサービスの実装
-
-以下を追加した。
-
-- `Services/IVadService.cs`
-- `Services/WhisperVadService.cs`
-- `Models/SpeechSegment.cs`
-
-`IVadService` は音声サンプルを受け取り、検出した発話区間を返すインターフェースとした。
-
-`WhisperVadService` はWhisper.netのVAD APIを内部で使用し、VADモデルの読み込み、発話区間検出、状態リセット、リソース破棄を担当する。
-
-`SpeechSegment` は発話区間の開始時刻と終了時刻を保持する。
-
-#### 2.5 発話状態・無音時間の管理
-
-`Services/SpeechActivityTracker.cs` を追加した。
-
-このクラスはVADの検出結果を受け取り、発話状態と無音継続時間を管理する。
-
-主な処理：
-
-- 発話区間が検出された場合、発話済み状態にする。
-- 最後の発話区間の終了時刻から、現在のブロック内の無音時間を算出する。
-- 発話区間が検出されないブロックでは、無音時間を加算する。
-- 必要な無音時間に達した場合、発話終了と判定する。
-- `Reset()` で次の録音に備えて状態を初期化する。
-
-初期設定の無音継続時間は1,500msとする。
-
-#### 2.6 PCM音声データの処理と発話終了判定
-
-`Services/SpeechEndDetector.cs` を追加した。
-
-このクラスは録音データからPCM 16-bit little-endianのサンプルを取得し、VADが処理できるfloat形式へ変換する。
-
-処理の流れ：
-
-1. 録音データを受け取る。
-2. PCMデータをfloatサンプルへ変換する。
-3. 500ms単位でVADへ渡す。
-4. VADの検出区間を `SpeechActivityTracker` へ渡す。
-5. 無音継続時間が設定値に達した場合、発話終了を通知する。
-
-VADによる音声検出と、発話終了の判定を別クラスに分離した。
-
-#### 2.7 AudioRecorderをVAD方式へ変更
-
-`AudioRecoder` にVADサービスを注入する構成へ変更した。
-
-録音処理とVAD判定を分離し、録音コールバック内でVAD処理を直接実行しないようにした。
-
-主な変更：
-
-- コンストラクターで `IVadService` を受け取る。
-- 録音中のPCMデータをキューへ渡す。
-- バックグラウンド処理でVAD判定を実行する。
-- 発話終了を検出したら録音停止を要求する。
-- 録音停止後、処理キューの残りを処理してから終了する。
-- キャンセル時やエラー時には一時WAVファイルを削除する。
-- 注入されたVADサービスの所有権はAudioRecorder側へ移さない。
-
-キューには容量32のBounded Channelを使用する。
-
-録音コールバック側とVAD処理側を分離することで、録音データの取得とVAD処理の実行を独立させた。
-
-#### 2.8 録音停止・再開時の競合対策
-
-実装レビューで、録音停止コールバックが完了した時点で停止フラグを解除すると、バックグラウンドのVAD処理が終了する前に次の録音を開始できてしまう可能性があることを確認した。
-
-この状態では、古い処理が新しい録音の状態やキューへアクセスする競合が発生する可能性がある。
-
-そのため、以下の修正を行った。
-
-1. 録音開始時に `_waveIn` と `_stopRequested` の状態を確認する。
-2. `OnRecordingStopped()` 内では `_stopRequested` を解除しない。
-3. `StopRecordingAsync()` でバックグラウンド処理の終了を待つ。
-4. バックグラウンド処理終了後、ロック内で `_stopRequested` を解除する。
-
-これにより、録音停止コールバックの完了と、録音処理全体の終了を区別する構成にした。
-
-#### 2.9 VAD設定のJSON化
-
-`Services/UserSettingsStore.cs` にVAD設定を追加した。
-
-追加したJSONプロパティ：
-
-| JSONキー | 型 | デフォルト値 |
-|---|---|---|
-| `vadModelPath` | string? | null |
-| `vadThreshold` | float | 0.5 |
-| `vadMinSpeechDurationMs` | int | 100 |
-| `vadRequiredSilenceDurationMs` | int | 1500 |
-
-設定値は `UserSettings` および `UserSettingsLoadResult` で保持する。
-
-設定ファイルに項目が存在しない場合はデフォルト値を使用する。
-
-設定ファイルの破損や読み込み失敗時に、既存の設定ファイル処理方針を維持する。
-
-※設定値の読み込みとモデル・録音サービスへの実際の適用は、アプリケーション統合時に行う。STEP19時点では設定の保存形式と読み込み処理まで実装済みであり、アプリケーション起動時のサービス生成への接続は今後の作業となる。
-
-#### 2.10 単体テストの追加
-
-VAD設定の読み込みテストと、発話状態管理のテストを追加した。
-
-主な検証対象：
-
-- VAD設定がJSONから読み込めること。
-- VAD設定が未指定の場合にデフォルト値が使用されること。
-- 発話区間が検出された場合の状態遷移。
-- 無音継続時間の加算。
-- 指定時間到達時の発話終了判定。
-- 状態リセット。
-
-STEP19完了時点のテスト結果：
-
-```text
-合計: 58
-失敗数: 0
-成功数: 58
-スキップ済み数: 0
-```
-
-#### 2.11 実機での連続録音・音声認識テスト
-
-`tools/AudioRecorderProbe` をVAD対応に変更し、実際のマイクを使用して検証した。
-
-使用機器：
-
-- Elecom HS-HP20(BK) USBヘッドセット
-
-検証内容：
-
-- 録音開始
-- 発話
-- 1.5秒の無音
-- 自動録音停止
-- WAVファイル生成
-- WAVヘッダー確認
-- Whisperによる日本語認識
-- 同じRecorder/VADインスタンスを使用した連続録音
-- Probeの正常終了
-
-実際に複数回の録音を行い、日本語の認識結果を取得できることを確認した。
-
-確認できた例：
-
-```text
-おはようございます。これは1回目の録音です。
-
-よろしくお願いしますこれは2回目の録音です
-少々長めに話しておりますよろしくお願いします
-```
-
-録音停止後にWAVファイルが正常に生成され、Whisperによる認識が成功した。
-
-同一インスタンスで録音を繰り返せることも確認した。
-
-### 3. 変更・追加した主なファイル
-
-| ファイル | 内容 |
-|---|---|
-| `Services/IVadService.cs` | VADサービスのインターフェース |
-| `Services/WhisperVadService.cs` | Whisper.net Silero VADの実装 |
-| `Services/SpeechActivityTracker.cs` | 発話状態・無音継続時間の管理 |
-| `Services/SpeechEndDetector.cs` | PCM変換・VAD実行・発話終了判定 |
-| `Models/SpeechSegment.cs` | 発話区間データ |
-| `Services/AudioRecoder.cs` | VADによる自動区切り、録音キュー処理、停止制御 |
-| `Services/UserSettingsStore.cs` | VAD設定の追加 |
-| `tests/LocalLlmDesktop.Tests/SpeechActivityTrackerTests.cs` | 発話状態管理のテスト |
-| `tests/LocalLlmDesktop.Tests/UserSettingsStoreTests.cs` | VAD設定読み込みテスト |
-| `tools/VadProbe/` | Silero VADの独立検証 |
-| `tools/AudioRecorderProbe/` | 録音・VAD・Whisper統合検証 |
-
-### 4. 設計上の決定事項
-
-#### 4.1 無音検出にはSilero VADを採用する
-
-RMS方式は初期検証に使用したが、固定閾値による音量判定はマイク環境への依存が大きいため、最終方式には採用しない。
-
-Whisper.netに含まれるSilero VADを使用する。
-
-#### 4.2 自動キャリブレーションは実装しない
-
-起動時に環境ノイズを測定して閾値を自動調整する処理は追加しない。
-
-VADの閾値や発話判定時間、無音継続時間はJSON設定から人間が調整する。
-
-#### 4.3 初期VAD設定
-
-初期値は以下とする。
-
-| 項目 | 初期値 |
-|---|---|
-| VAD Threshold | 0.5 |
-| MinSpeechDuration | 100ms |
-| RequiredSilenceDuration | 1500ms |
-| VAD処理ブロック | 500ms |
-| 音声サンプリングレート | 16kHz |
-
-これらは初期検証で使用した値であり、実際の利用環境に応じた最適値であることまでは確認していない。
-
-#### 4.4 VADと録音処理の責務を分離する
-
-VADによる発話検出は `WhisperVadService` が担当し、発話状態と無音時間の管理は `SpeechActivityTracker` が担当する。
-
-PCMデータの変換と発話終了判定は `SpeechEndDetector` が担当する。
-
-`AudioRecoder` は録音データの取得、キュー処理、録音停止を担当する。
-
-#### 4.5 録音コールバックとVAD処理を分離する
-
-録音コールバック内でVAD処理を直接実行せず、Bounded Channelを介してバックグラウンド処理へ渡す。
-
-また、録音停止コールバックの完了だけでは次の録音を許可せず、キュー処理の終了まで待つ。
-
-#### 4.6 AI音声再生中はマイク入力を停止する方式を採用する
-
-音声会話の初期バージョンでは、AIの音声再生中にユーザーが割り込む方式は採用しない。
-
-AIの音声再生中はマイク入力を停止し、再生終了後に次の発話を受け付ける方式とする。
-
-割り込み機能は初期完成後の追加機能とする。
-
-### 5. STEP19のテスト・実機検証結果
-
-| 検証項目 | 結果 |
-|---|---|
-| VADモデル読み込み | 成功 |
-| ファイル単位の発話検出 | 成功 |
-| ストリーミングVAD検証 | 成功 |
-| 発話状態管理 | 実装・テスト完了 |
-| 無音継続時間による終了判定 | 実装・実機確認 |
-| VAD設定のJSON読み込み | 成功 |
-| マイク録音 | 成功 |
-| 無音による自動録音停止 | 成功 |
-| WAVファイル生成 | 成功 |
-| Whisper日本語認識 | 成功 |
-| 同一インスタンスでの連続録音 | 成功 |
-| アプリケーション本体の単体テスト | 58 / 58 成功 |
-
-※実機テストでは発話、1.5秒の無音、自動停止、Whisper認識、連続録音を確認した。あらゆる発話速度・周囲騒音・マイク環境での検出精度や、長時間連続運転時の安定性までは検証していない。
-
-### 6. 残課題・未確認事項
-
-1. `UserSettingsStore` から読み込んだVAD設定を、アプリケーション起動時の `WhisperVadService` / `AudioRecoder` の生成処理へ接続する必要がある。
-2. 音声認識モデルのパスも含め、アプリケーション側でのモデル読み込み・初期化・破棄のライフサイクルを整理する必要がある。
-3. VADの閾値や無音継続時間は初期値で実機確認した段階であり、利用環境に応じた調整は今後必要になる可能性がある。
-4. 長時間の連続録音や、録音中のデバイス切断など、すべての異常系は未検証。
-5. 発話開始直後の音声欠落や、短い無音による誤区切りについては、実際の利用を通じた追加確認が必要。
-6. アプリケーション本体のUIと音声入力機能はまだ統合されていない。
-7. 認識結果の自動送信は未実装。
-8. TTS方式は未確定。
-9. AI音声再生とマイク入力の排他制御は未実装。
-
-### 7. 次のSTEP
-
-**STEP20：自動送信・チャット統合**
-
-目的：
-
-Whisperで取得した認識テキストを、既存のOllamaチャット処理へ接続する。
-
-実施予定：
-
-1. `MainViewModel` と音声入力処理の接続。
-2. 認識結果を `InputText` に設定。
-3. 既存の送信処理を再利用。
-4. 発話終了後の自動送信。
-5. 録音・認識・送信の状態管理。
-6. 二重送信・多重録音の防止。
-7. UIへの録音中・認識中・送信中の状態表示。
-
-既存のOllama通信処理を作り直さず、現在のチャット送信処理を再利用する方針とする。
-
-# TASK20 総括：音声入力とチャット送信処理の統合
-
-<badge color="success">完了</badge>
-
-## 1. 実施目的
-
-TASK20では、マイク入力から音声認識、Ollamaへの自動送信、応答取得までを一連の処理として統合することを目的とした。
-
-また、音声機能の初期化・実行・停止・終了処理を整理し、既存のテキストチャットに影響を与えない構成を実現する。
-
-主な目標は以下のとおり。
-
-1. WhisperおよびVADのモデル設定・初期化。
-2. マイク録音と無音検出による発話区切り。
-3. Whisperによる日本語音声認識。
-4. 認識結果の既存チャット送信処理への接続。
-5. 音声入力の開始・停止・モード切り替え。
-6. 停止・アプリ終了時の非同期処理とリソース管理の整合性確保。
-7. 音声機能が利用できない場合も、テキストチャットを維持する。
-
-## 2. 実施内容
-
-### 2.1 音声モデルの設定・初期化（TASK20-1.3）
-
-- `ModelPathResolver` を追加し、Whisper/VADモデルのパス解決を実装。
-- Debugではプロジェクト内の `STT_Models` を探索し、既定モデルを使用。
-  - Whisper：`ggml-large-v3-turbo.bin`
-  - VAD：`ggml-silero-v6.2.0.bin`
-- Releaseでは `settings.json` の設定値を使用。
-- 相対パスは設定ファイルの保存先を基準に解決し、絶対パスはそのまま使用する。
-- `UserSettingsStore` に `SettingsFilePath` を追加し、設定ファイルの保存先を取得可能にした。
-- `VoiceModelAvailability` を追加し、Whisper/VADモデルの存在確認を分離。
-- `VoiceServiceInitializer` を追加し、WhisperとVADを一括初期化する構成を実装。
-- 両サービスの初期化成功を音声機能の利用条件とする（all-or-nothing）。
-- 初期化途中で失敗した場合、生成済みサービスをDisposeする。
-- `VoiceServiceInitializationResult` によって初期化結果とエラー情報を管理。
-- `App.axaml.cs` から初期化処理を呼び出し、サービスの所有権と破棄処理を `App` 側に集約。
-- 音声初期化に失敗しても、既存のテキストチャットを利用できる構成を維持。
-
-### 2.2 音声入力サービスの実装（TASK20-1.4）
-
-- `IVoiceInputService` を追加し、音声入力処理の契約を定義。
-- `VoiceInputService` を追加し、録音・無音検出・Whisper認識を繰り返す処理を実装。
-- `IAudioRecorder` と `IWhisperService` をコンストラクターから受け取る構成とした。
-- 発話終了後にWhisperで文字起こしを行い、認識結果をコールバックで通知する。
-- null・空文字・空白のみの認識結果は送信対象にしない。
-- 録音ファイルは処理終了後に削除する。
-- `CancellationToken` による音声入力処理のキャンセルに対応。
-- 注入されたWhisper/VADサービスはDisposeせず、所有者である `App` 側で管理する。
-
-### 2.3 MainViewModelへの接続（TASK20-1.4）
-
-`MainViewModel` に音声入力サービスを省略可能なコンストラクター引数として追加し、音声入力の状態管理と操作を実装。
-
-追加した主な状態プロパティ：
-
-- `IsVoiceInputMode`
-- `IsTextInputMode`
-- `IsVoiceInputRunning`
-- `VoiceInputStatus`
-- `IsVoiceInputAvailable`
-
-追加した操作：
-
-- 音声入力の開始・停止。
-- テキスト入力モードと音声入力モードの切り替え。
-- 音声認識結果の既存チャット送信処理への引き渡し。
-
-音声認識結果は `InputText` に設定し、既存の `SendMessageAsync()` を再利用する。音声入力専用のチャット送信処理は重複実装しない。
-
-また、`App.axaml.cs` で音声初期化成功時に `AudioRecorder` と `VoiceInputService` を生成し、`MainViewModel` に渡す構成とした。
-
-`MainWindow.axaml` にはモード切り替えUI、音声入力の開始・停止ボタン、状態表示を追加した。
-
-### 2.4 停止処理とチャット処理の分離（TASK20-1.5）
-
-当初の実装では、音声認識結果を送信した後、Ollamaの応答が完了するまで音声入力の停止処理も待機する構成だった。
-
-これを改善し、音声入力の停止と送信済みチャット処理を分離した。
-
-#### 変更内容
-
-`MainViewModel` に `TaskCompletionSource<bool>` を追加し、チャット送信処理の完了を追跡するように変更。
-
-`HandleVoiceTranscriptionAsync()` では `WaitAsync(cancellationToken)` を使用し、音声入力側の待機だけをキャンセル可能にした。
-
-これにより、音声入力を停止しても、すでに開始された `SendMessageAsync()` はキャンセルされず、Ollamaの応答処理を継続する。
-
-また、`ShutdownVoiceInputAsync()` では以下の順序で終了処理を行う。
-
-1. 音声入力を停止する。
-2. 音声入力タスクの終了を待つ。
-3. 進行中のチャット送信処理があれば、その完了を待つ。
-
-#### 会話履歴の維持
-
-音声・テキストのモード切り替えや音声入力の停止・再開によって、会話履歴を初期化しない仕様とした。
-
-アプリケーション起動から終了まで、同じ `MainViewModel.Messages` を継続利用する。
-
-### 2.5 アプリケーション終了処理の堅牢化（TASK20-1.5）
-
-`App.axaml.cs` の `Closing` イベントを修正。
-
-- 音声入力の実行状態に関係なく、終了処理を実行する。
-- 音声入力停止とチャット処理完了を待ってからウィンドウを閉じる。
-- 終了処理中の例外を捕捉し、`finally` でウィンドウ終了へ進む。
-- 終了処理の重複実行を防止する。
-- `desktop.Exit` で音声サービスを破棄した後、HTTPクライアントを破棄する。
-
-これにより、音声入力やチャット処理が進行中の状態でWhisper/VADなどの依存サービスが先にDisposeされることを防ぐ構成とした。
-
-## 3. 設計上の判断
-
-1. **音声サービスの所有者は `App` とする。**  
-   `VoiceInputService` や `AudioRecorder` は注入されたWhisper/VADサービスをDisposeしない。
-
-2. **WhisperとVADは一括初期化とする。**  
-   どちらか一方でも初期化に失敗した場合、音声機能全体を利用不可とする。
-
-3. **音声機能とテキストチャットを独立させる。**  
-   音声モデルの欠落や初期化失敗によって、既存のテキストチャットを利用できなくなることを避ける。
-
-4. **音声入力は手動開始・停止方式とする。**  
-   アプリ起動時やモード切り替え時に自動録音を開始しない。
-
-5. **音声認識結果の送信には既存処理を再利用する。**  
-   `SendMessageAsync()` を共通の送信処理として使用する。
-
-6. **音声入力の停止とチャット応答の継続を分離する。**  
-   マイク入力を停止しても、送信済みのOllamaリクエストは継続する。
-
-7. **会話履歴はアプリケーションセッション内で維持する。**  
-   音声・テキストの切り替えで会話履歴を初期化しない。
-
-8. **アプリ終了時は進行中の処理を待ってから依存サービスを破棄する。**  
-   録音・認識・チャット処理とDispose処理の競合を避ける。
-
-## 4. テスト・ビルド結果
-
-TASK20の各段階における最終検証結果は以下のとおり。
-
-| 検証段階 | Debugテスト | Releaseテスト | Releaseビルド |
-|---|---:|---:|---|
-| TASK20-1.3 | 69/69 | 71/71 | 成功 |
-| TASK20-1.4 | 70/70 | 72/72 | 成功 |
-| TASK20-1.5 | 75/75 | 77/77 | 成功 |
-
-TASK20-1.5完了時点の最終結果：
-
-- Debugテスト：75/75成功
-- Releaseテスト：77/77成功
-- Releaseビルド：成功
-- コンパイラ警告：0件
-- コンパイルエラー：0件
-
-## 5. 実機テスト結果
-
-実際のマイクとOllamaを使用し、以下の動作を確認した。
-
-| テスト項目 | 結果 |
-|---|---|
-| 起動直後にテキスト入力モードになる | 成功 |
-| 既存のテキストチャットで送信・応答できる | 成功 |
-| 音声入力モードへ切り替えられる | 成功 |
-| 音声入力を手動で開始・停止できる | 成功 |
-| 発話終了後に無音検出で録音が終了する | 成功 |
-| Whisperによる日本語文字起こし | 成功 |
-| 認識結果がOllamaへ自動送信される | 成功 |
-| Ollamaからの応答を受信・表示できる | 成功 |
-| 音声入力停止後も送信済みチャット応答が継続する | 成功 |
-| 音声停止後にテキストモードへ切り替えられる | 成功 |
-| モード切り替え後も同じ会話履歴を維持する | 成功 |
-| テキストチャット応答中にアプリを終了できる | 成功 |
-| 音声入力中にアプリを終了できる | 成功 |
-
-以上から、マイク入力からWhisperによる文字起こし、Ollamaへの自動送信、応答取得までの一連の処理が実機で動作することを確認した。
-
-## 6. GitHubへの反映
-
-TASK20-1.5の変更を以下の内容でPush済み。
-
-- Repository：`AsahiAGM/LocalLlmDesktop`
-- Branch：`ai_driven_dev`
-- Commit：`c8dfffe`
-- Commit message：`task20-1.5 finished`
-
-Push後にGitHub上のソースコードを再取得し、実装内容と終了処理をレビュー済み。
-
-レビューでは、音声入力のキャンセルとチャット処理の継続が分離されていること、アプリ終了時の処理順序、サービスのDispose順序、追加テストの内容を確認した。
-
-## 7. 残課題・設計上の留意事項
-
-現時点で認識している留意事項は以下のとおり。
-
-### 7.1 チャット送信の並行実行
-
-現在の `_messageCompletionSource` は、チャット送信が同時に1件だけ進行することを前提としている。
-
-現状は `IsBusy` によって送信を制御しているため、現在の仕様では問題ない。
-
-将来、複数のチャット送信を並行実行する設計に変更する場合は、複数のTaskを追跡する構成へ変更する必要がある。
-
-現時点で追加変更は不要。
-
-### 7.2 TTSとの統合
-
-TASK20では音声入力とチャット送信の統合までを完了した。
-
-Ollamaの応答を音声合成するTTS機能、音声再生中のマイク入力制御、再生終了後の自動録音再開は未実装であり、次工程で扱う。
-
-## 8. TASK20の最終評価
-
-**TASK20：完了**
-
-マイク入力からWhisperによる日本語音声認識、Ollamaへの自動送信、応答取得までの基本的な音声チャット機能を実装した。
-
-また、音声入力の状態管理、停止処理とチャット処理の分離、会話履歴の維持、アプリケーション終了時のリソース管理についても実装・テスト・実機確認を完了した。
-
-Debug/Release双方のテストとReleaseビルドが成功し、GitHubへのPush後のソースレビューも完了している。
-
-## 9. 次工程：STEP21～23
-
-次工程ではTTSエンジンを選定し、Ollamaの応答を日本語音声として再生できるようにする。
-
-最終的には以下の処理を実現する。
-
-```text
-マイク入力
-    |
-    v
-Whisper音声認識
-    |
-    v
-Ollamaへ自動送信
-    |
-    v
-Ollama応答
-    |
-    v
-TTS音声合成
-    |
-    v
-音声再生
-    |
-    v
-再生終了
-    |
-    v
-マイク入力再開
-```
-
-STEP21では、Windows・.NET 10・RTX 4070環境との統合、オフライン利用、音声品質、ライセンス、モデルサイズ、配布方法などを比較し、採用するTTSエンジンと導入方法を決定する。
+Do not invent a confirmed cause when the investigation is inconclusive.
 
 ---
 
+## 7. Push and Verification Records
 
-# STEP21：TTS方式選定・導入
-
-## 1. 実施目的
+Record meaningful verification before significant pushes.
 
-STEP20で完成した音声入力・Ollamaチャット統合機能に対し、TTS（Text-to-Speech）による音声回答機能を追加するための基盤を整備する。
+### Entry Template
 
-日本語音声合成に対応したローカルTTSエンジンを選定し、Windows環境での動作確認、音声モデルの導入、.NETアプリケーションとの連携を行う。
+#### YYYY-MM-DD - Push Verification
 
-最終的には、Ollamaから取得した回答テキストをTTSエンジンへ渡し、日本語音声データを生成できる状態にする。
+Branch:
 
-なお、音声データの実際の再生と、再生中のマイク入力制御はSTEP22・STEP23で扱う。
+Step/Task:
 
-## 2. 開発環境・前提条件
+Modified files:
 
-| 項目 | 環境・条件 |
-|---|---|
-| OS | Windows |
-| CPU | Ryzen 7 9700X |
-| GPU | NVIDIA RTX 4070 12GB |
-| CUDA | 13.3 |
-| .NET | 10.0 |
-| UI | Avalonia 12.1.6 |
-| 音声録音 | NAudio 3.3.0 |
-| 音声認識 | Whisper.net 1.9.1 |
-| VAD | Silero VAD |
-| LLM | Ollama |
-| TTS実行方式 | ローカル・オフライン |
+Build:
 
-既存のNAudioは音声録音で使用している。音声再生にも利用できる可能性があるため、STEP22で既存パッケージの機能を確認する。
+Debug tests:
 
-## 3. TTSエンジンの選定条件
+Release tests:
 
-以下の条件を満たすエンジンを優先的に検討する。
+Runtime verification:
 
-1. 日本語音声合成に対応している。
-2. インターネット接続なしで音声生成できる。
-3. Windows上で動作する。
-4. .NET 10から連携可能である。
-5. 音声品質が実用的である。
-6. RTX 4070またはCPUで十分な速度で動作する。
-7. 音声モデルの追加・変更が可能である。
-8. エンジンと音声モデルのライセンスが明確である。
-9. 将来のアプリケーション配布を考慮できる。
-10. Ollama・Whisperと同時に実行しても過度なリソース競合が発生しない。
-
-## 4. 実施内容
-
-### 4.1 TTS候補の調査・比較（TASK21-1）
-
-- 日本語対応TTSエンジンを調査する。
-- AivisSpeech Engineを調査する。
-- VOICEVOX ENGINEを調査する。
-- Style-Bert-VITS2などの代替方式も必要に応じて調査する。
-- 各候補の対応OS、実行方式、API、依存関係を確認する。
-- CPU/GPUの対応状況を確認する。
-- オフライン利用の条件を確認する。
-- エンジン本体と音声モデルのライセンスを個別に確認する。
-
-### 4.2 技術選定（TASK21-2）
-
-以下の観点で候補を比較し、採用エンジンを決定する。
-
-- 日本語音声品質
-- 音声生成速度
-- CPU/GPU使用率
-- メモリ・VRAM使用量
-- .NETとの連携容易性
-- 導入・更新の容易性
-- モデルの入手性
-- ライセンスと配布条件
-- オフライン動作
-- 将来の保守性
-
-採用案だけでなく、主要な代替案と不採用理由も記録する。
-
-### 4.3 TTSエンジンの導入・単体動作確認（TASK21-3）
-
-- 採用したTTSエンジンをWindows環境へ導入する。
-- 必要な音声モデルを導入する。
-- エンジンの起動・終了方法を確認する。
-- ローカルAPIまたはライブラリから音声合成を実行する。
-- 日本語テキストから音声データが生成されることを確認する。
-- 生成された音声データの形式、サンプリングレート、チャンネル数を確認する。
-- インターネット接続なしで動作することを確認する。
-
-### 4.4 音声品質・性能の検証（TASK21-4）
-
-同じ日本語テキストを使用し、音声品質と性能を検証する。
-
-確認項目：
-
-- 発音の自然さ
-- アクセント・イントネーション
-- 句読点や疑問文の読み上げ
-- 数字・英単語・固有名詞の読み上げ
-- 長文の読み上げ
-- 音声生成時間
-- 初回起動時の処理時間
-- CPU使用率
-- GPU使用率
-- VRAM・RAM使用量
-- Ollama・Whisperとの同時実行時の負荷
+Outstanding issues:
 
-必要に応じて、音声合成する文章の分割方法も検討する。
+Push status:
 
-### 4.5 .NETアプリケーションとの連携（TASK21-5）
+Commit:
 
-採用エンジンのAPIまたはライブラリを使用し、既存の.NETアプリケーションから音声合成を呼び出せる構成を実装する。
+Only record a Push as completed when the user confirms that the changes have actually been pushed or the operation has been independently verified.
 
-検討・実装内容：
+---
 
-- TTSサービスの責務を定義する。
-- 必要に応じてインターフェースを追加する。
-- TTSエンジンとの通信・呼び出し処理を実装する。
-- 音声合成結果をアプリケーション側で取得する。
-- エラー・タイムアウト・キャンセルを適切に扱う。
-- TTSエンジンの接続先や音声モデルの設定方法を整理する。
-- TTSサービスと既存のWhisper/Ollamaサービスの責務を分離する。
+## 8. Step Completion Records
 
-この段階では音声データの生成までを実装対象とし、実際の再生処理はSTEP22で実装する。
+A Step completion entry must include:
 
-### 4.6 テスト・最終レビュー（TASK21-6）
+- Step objective.
+- Completed Tasks.
+- Acceptance criteria results.
+- Build and test results.
+- Remaining limitations.
+- Additional work deferred to a future Step.
 
-- TTSサービスの単体テストを追加する。
-- 正常系・異常系・キャンセル処理を検証する。
-- Debug/Release双方のテストを実行する。
-- Releaseビルドを確認する。
-- 実機で日本語音声データを生成する。
-- GitHubへPushする。
-- Push後のソースコードをレビューする。
-- 設計・実装・検証結果をDevelopmentLogに記録する。
+### Entry Template
 
-## 5. 設計上の方針
+#### STEPXX - Completion
 
-1. TTSとWhisperは独立したサービスとして管理する。
-2. TTSエンジン固有の処理をViewModelへ直接記述しない。
-3. Ollamaのチャット処理とTTS処理を分離する。
-4. 音声合成結果の生成と音声再生を別の責務として扱う。
-5. エンジンの実行方式が外部プロセスの場合、起動・終了・異常終了の管理方法を検討する。
-6. エンジン本体と音声モデルのライセンスを分けて確認する。
-7. 音声モデルや設定ファイルをソースコードに直接固定しない。
-8. オフライン動作を前提とし、クラウドTTSへの依存を避ける。
-9. 既存のテキストチャット・音声入力機能に影響を与えない。
-10. 音声再生中のマイク入力制御はSTEP22・STEP23で扱う。
+Completion date:
 
-## 6. 完了条件
+Objective:
 
-- 採用するTTSエンジンが決定している。
-- 選定理由と不採用候補の理由が記録されている。
-- エンジン本体と音声モデルのライセンスが確認されている。
-- Windows環境でTTSエンジンが正常に動作する。
-- 日本語テキストから音声データを生成できる。
-- オフライン環境で音声生成できる。
-- 音声生成結果の形式・サンプリングレート等が確認されている。
-- .NETアプリケーションからTTSサービスを呼び出せる。
-- TTSサービスの単体テストが追加されている。
-- Debug/Releaseテストが成功する。
-- Releaseビルドが成功する。
-- 実機での音声生成を確認している。
-- GitHubへのPushとソースレビューが完了している。
+Completed Tasks:
 
-## 7. 作業単位
+Acceptance criteria:
 
-| TASK | 内容 | 目安 |
-|---|---|---|
-| 21-1 | TTS候補の調査・比較 | 45分 |
-| 21-2 | 技術選定・ライセンス確認 | 45分 |
-| 21-3 | TTSエンジン導入・単体動作確認 | 45分 |
-| 21-4 | 音声品質・性能の検証 | 45分 |
-| 21-5 | .NETアプリケーションとの連携 | 45分 |
-| 21-6 | テスト・最終レビュー | 45分 |
+Build results:
 
-時間内に完了しなかった場合は、次回に継続する。
+Debug test results:
 
-## 8. 残課題・次工程
+Release test results:
 
-STEP21では音声合成エンジンの選定・導入と、音声データ生成までを完了させる。
+Runtime verification:
 
-音声データの再生、再生状態の管理、マイク入力との排他制御は次工程で扱う。
+Remaining issues:
 
-### 次工程：STEP22 音声再生・状態管理
+Deferred work:
 
-予定内容：
+Next Step preparation:
 
-1. NAudioによる音声再生処理の実装。
-2. TTS生成データの再生。
-3. 再生開始・再生中・再生終了の状態管理。
-4. 再生停止・例外処理。
-5. 再生完了通知の実装。
-6. 再生処理の単体テスト・実機確認。
+---
 
-# STEP21：TTS方式選定・導入（完了）
+## 9. Current State
 
-## 1. 実施結果
+The current development state is defined by the latest verified implementation and the active `Plan.md`.
 
-**STEP21：完了**
+This section should remain concise.
 
-VOICEVOX ENGINEを採用し、Windows環境での単体動作確認、音声品質・性能検証、.NETアプリケーションへの統合を完了した。
+Do not copy the entire task sequence here.
 
-Ollamaの応答テキストをVOICEVOXへ渡し、日本語音声データ（WAV）を生成できる状態になった。
+Current Step: STEP24
 
-音声入力からOllamaへの自動送信、応答取得、音声合成までの一連の処理を実機で確認した。
+Current focus: Voice streaming stability and EOF regression testing.
 
-音声データの実際の再生はSTEP22以降で実装する。
+Current Task: STEP24-2-2
 
-## 2. TASK21-1：TTS候補の調査・比較
+Current status: Verification required for the revised EOF test.
 
-日本語対応のローカルTTSエンジンを調査し、以下を比較した。
+Refer to `Plan.md` for the active task sequence.
 
-| 候補 | 特徴 | 判断 |
-|---|---|---|
-| VOICEVOX ENGINE | 日本語対応、HTTP API、Windows対応、C#から連携可能 | 採用 |
-| AivisSpeech Engine | 日本語対応、VOICEVOX ENGINEベースのAPI、DirectML対応 | GPU実行方式などを考慮して不採用 |
-| Style-Bert-VITS2 | 日本語対応、感情表現などの拡張性 | Python依存が増えるため保留 |
-| Piper | 軽量なローカル音声合成 | 今回の優先条件との適合度から見送り |
-| Kokoro | ローカル音声合成の候補 | 今回は優先度を下げた |
+---
 
-.NETアプリケーションからHTTP APIを利用できること、Windows環境で導入しやすいこと、日本語音声の品質を実機で確認できることから、VOICEVOX ENGINEを第一候補とした。
+## 10. Historical Integrity
 
-## 3. TASK21-2：技術選定・ライセンス確認
+Never rewrite a historical record merely because the plan has changed.
 
-### 3.1 採用技術
+When new information invalidates an earlier conclusion:
 
-- TTSエンジン：VOICEVOX ENGINE
-- API方式：HTTP API
-- 接続先：`http://127.0.0.1:50021/`
-- 話者：春日部つむぎ
-- スタイル：ノーマル
-- Speaker ID：`8`
-- Engine APIバージョン確認結果：`0.26.2`
-- インストールしたVOICEVOXアプリ：`0.26.3`
+1. Preserve the original record.
+2. Add a correction entry.
+3. Explain what was previously believed.
+4. Explain what is now confirmed.
+5. Update the current plan if necessary.
 
-VOICEVOXアプリとAPIが返すバージョン表記は一致していないため、API側のバージョンは実際の応答値を記録した。
-
-### 3.2 ライセンス確認
-
-ENGINEのライセンスと音声ライブラリの利用規約は別々に確認する必要がある。
-
-- ENGINE：LGPL-3.0を含むライセンス条件および別途定められた利用条件を確認。
-- 音声ライブラリ：話者ごとの利用規約・クレジット表記を確認。
-- 春日部つむぎ：生成音声の利用条件を確認。クレジット例は `VOICEVOX:春日部つむぎ`。
-
-ENGINEと音声ライブラリの利用条件を混同しないことを設計上の前提とした。
-
-初期統合ではENGINEおよび音声モデルをアプリケーションへ同梱せず、外部インストールされたVOICEVOX ENGINEへ接続する方式を採用した。
-
-**未確認事項：**
-- 音声モデルをアプリケーションに同梱して再配布する場合の個別条件。
-- 将来の配布形態に応じたライセンス表記・同梱条件の最終確認。
-
-そのため、現段階では外部インストール方式を維持する。
-
-## 4. TASK21-3：TTSエンジン導入・単体動作確認
-
-### 4.1 API動作確認
-
-以下のAPIを使用した。
-
-1. `/audio_query`：合成用の音声クエリを生成。
-2. `/synthesis`：音声クエリを使用してWAVデータを生成。
-
-PowerShellからAPIを呼び出し、日本語テキストから音声データを取得できることを確認した。
-
-生成データについて、以下を確認した。
-
-- WAV形式であること。
-- RIFF/WAVEヘッダーが正常であること。
-- 音声データが空でないこと。
-- 実際に再生できること。
-
-### 4.2 .NET単体検証プログラム
-
-`tools/VoicevoxRuntimeProbe/` を追加し、.NETからVOICEVOX APIを呼び出す独立した検証環境を構築した。
-
-生成されたWAVデータを一時ファイルに保存し、実際に再生できることを確認した。
-
-TASK21-3完了。
-
-## 5. TASK21-4：音声品質・性能検証
-
-VOICEVOX APIを使用し、連続合成および文章長別の性能検証を実施した。
-
-### 5.1 10回連続合成
-
-| 項目 | 結果 |
-|---|---:|
-| 実行回数 | 10回 |
-| 全体平均 | 100.71 ms |
-| 2～10回目の平均 | 79.69 ms |
-| 最短 | 75.35 ms |
-| 最長 | 289.90 ms |
-| 成功回数 | 10/10 |
-
-毎回203,820 bytesのWAVデータを取得できた。
-
-### 5.2 文章長別の性能
-
-| 文章 | 文字数 | 平均生成時間 | WAVサイズ |
-|---|---:|---:|---:|
-| 短文 | 20文字 | 106.41 ms | 140,844 bytes |
-| 中程度 | 104文字 | 233.69 ms | 788,524 bytes |
-| 長文 | 359文字 | 1,014.70 ms | 2,823,724 bytes |
-
-各文章5回ずつ、合計15回の合成に成功した。
-
-生成した3種類のWAVファイルはすべて再生できた。
-
-### 5.3 評価
-
-今回の環境・話者・文章の範囲では、359文字の長文でも平均約1秒で音声データを生成できており、実用上問題のない性能と判断した。
-
-ただし、以下は未確定である。
-
-- 初回合成が遅くなる原因。
-- OllamaやWhisperとの同時実行時の詳細なリソース競合。
-- CUDAによる推論が実際に行われていることの厳密な確認。
-- インターネット接続を完全に遮断した状態での動作試験。
-
-これらは必要に応じて後続工程で確認する。
-
-TASK21-4完了。
-
-## 6. TASK21-5：.NETアプリケーションとの連携
-
-### 6.1 VOICEVOXサービスの追加
-
-以下のファイルを追加した。
-
-| ファイル | 内容 |
-|---|---|
-| `Services/IVoicevoxService.cs` | 音声合成サービスのインターフェース |
-| `Services/VoicevoxService.cs` | VOICEVOX HTTP APIとの通信処理 |
-| `tests/LocalLlmDesktop.Tests/VoicevoxServiceTests.cs` | VOICEVOXサービスの単体テスト |
-
-`IVoicevoxService` はテキストを受け取り、生成されたWAVデータを `byte[]` として返す契約とした。
-
-`VoicevoxService` では以下を実装した。
-
-1. 空文字・空白テキストの拒否。
-2. Speaker IDの検証。
-3. `/audio_query` へのPOST。
-4. `/synthesis` へのPOST。
-5. HTTPエラーの検出。
-6. 生成された音声データの取得。
-7. 空の音声データの拒否。
-
-### 6.2 MainViewModelへの統合
-
-`MainViewModel` に `IVoicevoxService` を省略可能なコンストラクター引数として追加した。
-
-主な追加要素：
-
-- `_voicevoxService`
-- `VoiceOutputStatus`
-- `IsVoiceOutputAvailable`
-- `AudioGenerated` イベント
-- `GenerateVoiceResponseAsync()`
-
-音声入力モードでは、Ollamaの応答取得後にVOICEVOXによる音声合成を実行する。
-
-テキスト入力モードでは音声合成を実行しない。
-
-音声合成に失敗した場合はエラー状態を表示するが、チャット応答そのものは失敗扱いにしない。
-
-生成されたWAVデータは `AudioGenerated` イベントを通じて通知する。STEP22ではこのイベントを音声再生処理へ接続する。
-
-### 6.3 App側の統合
-
-`App.axaml.cs` にVOICEVOX用の `HttpClient` を追加した。
-
-設定内容：
-
-- BaseAddress：`http://127.0.0.1:50021/`
-- Timeout：60秒
-- Speaker ID：8
-
-HTTPクライアントはApp側で保持し、アプリケーション終了時にDisposeする。
-
-VOICEVOX ENGINEの起動・終了自体はアプリケーション側では管理せず、外部で起動されているENGINEへ接続する構成とした。
-
-### 6.4 単体テスト
-
-`MainViewModelTests.cs` に以下のテストを追加した。
-
-- `Voice_transcription_generates_audio_after_chat_response`
-- `Voicevox_failure_does_not_fail_chat_response`
-- `Text_input_does_not_generate_voice_response`
-
-確認内容：
-
-- 音声入力によるチャット応答後に音声合成が呼び出される。
-- 生成された音声データがイベントで通知される。
-- テキスト入力では音声合成が呼び出されない。
-- VOICEVOXの通信に失敗してもチャット応答は維持される。
-- 音声合成の状態表示が適切に更新される。
-
-TASK21-5完了。
-
-## 7. TASK21-6：テスト・最終レビュー
-
-### 7.1 テスト結果
-
-最終テスト結果：
-
-| 検証 | 結果 |
-|---|---:|
-| Debugテスト | 81/81 成功 |
-| Releaseテスト | 83/83 成功 |
-| Releaseビルド | 成功 |
-| コンパイラ警告 | 0件 |
-| コンパイルエラー | 0件 |
-
-すべてのテストが成功した。
-
-### 7.2 実機統合テスト
-
-VOICEVOX ENGINEを起動した状態で、以下を確認した。
-
-| テスト項目 | 結果 |
-|---|---|
-| 音声入力 | 成功 |
-| Whisperによる文字起こし | 成功 |
-| Ollamaへの自動送信 | 成功 |
-| Ollama応答の取得 | 成功 |
-| VOICEVOXによる音声合成 | 成功 |
-| 音声データ生成完了ステータス | 成功 |
-
-続いてVOICEVOX ENGINEを停止し、異常系を検証した。
-
-| テスト項目 | 結果 |
-|---|---|
-| Whisperによる文字起こし | 成功 |
-| Ollamaへの自動送信 | 成功 |
-| Ollama応答の取得 | 成功 |
-| 音声合成エラー表示 | 成功 |
-| TTSエラー発生後のチャット維持 | 成功 |
-
-VOICEVOX ENGINEが利用できない場合でも、チャット機能が正常に動作することを確認した。
-
-### 7.3 GitHubへの反映・レビュー
-
-- Repository：`AsahiAGM/LocalLlmDesktop`
-- Branch：`ai_driven_dev`
-- TASK21-5統合実装：`302c6e976aabe4b8884f8775a52a0d43cadf9613`
-- TASK21完了時の最新Commit：`36eb3f6d0393b1b1055d1a1148d271574d1e830f`
-- 最新Commit message：`task21 finish.`
-
-Push後にGitHubから最新ソースを取得し、以下を確認した。
-
-- VOICEVOXサービスの責務分離。
-- MainViewModelへの統合。
-- 音声合成結果のイベント通知。
-- テキスト入力時のTTS抑制。
-- TTS失敗時のチャット処理維持。
-- App側のHttpClient管理と終了時のDispose。
-- 追加された単体テスト。
-
-今回のレビューでは、STEP21を完了できない重大な問題は確認されなかった。
-
-TASK21-6完了。
-
-## 8. STEP21全体の評価
-
-**STEP21：完了**
-
-| TASK | 内容 | 状態 |
-|---|---|---|
-| 21-1 | TTS候補の調査・比較 | 完了 |
-| 21-2 | 技術選定・ライセンス確認 | 完了（再配布条件に未確認事項あり） |
-| 21-3 | エンジン導入・単体動作確認 | 完了 |
-| 21-4 | 音声品質・性能検証 | 完了 |
-| 21-5 | .NETアプリケーションとの連携 | 完了 |
-| 21-6 | テスト・最終レビュー | 完了 |
-
-STEP21では、VOICEVOX ENGINEを採用し、Ollamaの応答を日本語音声データへ変換する機能を実装した。
-
-音声入力からWhisperによる認識、Ollamaへの自動送信、応答取得、VOICEVOXによる音声合成までの一連の処理が実機で動作することを確認した。
-
-また、VOICEVOX ENGINE停止時にもチャット機能が維持されることを確認した。
-
-ただし、音声データの再生、再生状態の管理、再生中のマイク入力制御は未実装である。
-
-## 9. 現時点の残課題・留意事項
-
-1. VOICEVOXの接続先とSpeaker IDは `App.axaml.cs` に固定されている。将来的にユーザー設定へ外部化する余地がある。
-2. `IsVoiceOutputAvailable` はサービスオブジェクトの存在を示すもので、ENGINEへの実接続を保証するものではない。
-3. ENGINEは外部プロセスとして管理しており、アプリケーションによる自動起動・終了は未実装。
-4. 音声モデルの再配布条件は、将来同梱する場合に改めて確認する。
-5. CUDA推論の厳密な確認と、ネットワークを遮断した状態での動作試験は未実施。
-6. 音声再生イベントの購読側で発生する例外については、STEP22の再生処理実装時に適切に扱う。
-
-これらは現段階の音声合成機能の実機動作を否定するものではなく、今後の拡張・配布を見据えた留意事項である。
-
-## 10. 次工程：STEP22 音声再生・状態管理
-
-STEP22では、STEP21で生成できるようになったWAVデータを実際に再生する。
-
-予定内容：
-
-1. NAudioを使用した音声再生サービスの実装。
-2. `AudioGenerated` イベントと再生サービスの接続。
-3. 再生開始・再生中・再生終了の状態管理。
-4. 再生停止と例外処理。
-5. 再生完了通知。
-6. 音声再生の単体テスト。
-7. 実機での音声再生確認。
-
-STEP23では、再生中のマイク入力停止と、再生終了後の音声入力再開を含む全体統合を行う予定。
-
-# STEP22：音声再生・状態管理（完了）
-
-## 1. 実施結果
-
-**STEP22：完了**
-
-NAudioを使用した音声再生サービスを実装し、VOICEVOXで生成したWAVデータをアプリケーションから再生できるようにした。
-
-MainViewModelに再生処理を統合し、音声合成・音声再生それぞれの状態表示と例外処理を追加した。
-
-単体テストおよび実機検証を実施し、音声入力からWhisperによる認識、Ollamaへの自動送信、VOICEVOXによる音声合成、生成音声の再生までの一連の動作を確認した。
-
-## 2. TASK22-1：音声再生サービスの実装
-
-### 2.1 インターフェースの追加
-
-`Services/IAudioPlaybackService.cs`を追加した。
-
-音声データを受け取り、再生完了まで非同期で待機する契約とした。
-
-```csharp
-Task PlayAsync(
-    byte[] audioData,
-    CancellationToken cancellationToken = default);
-```
-
-### 2.2 再生サービスの実装
-
-`Services/AudioPlaybackService.cs`を追加した。
-
-NAudioの`WaveOut`を使用し、メモリ上のWAVデータを直接再生する方式を採用した。
-
-主な実装内容：
-
-- `byte[]`から`MemoryStream`を生成。
-- `WaveFileReader`でWAVデータを読み込む。
-- `WaveOut`で音声出力を初期化・再生。
-- `PlaybackStopped`イベントで再生終了を検知。
-- `TaskCompletionSource`を使用して非同期処理として待機。
-- `CancellationToken`による再生停止要求に対応。
-- 再生エラーを例外として通知。
-- 再生終了時にリソースをDispose。
-
-nullおよび空データを事前に検証し、不正な入力を拒否する。
-
-Windows専用実装として`SupportedOSPlatform("windows")`を付与した。
-
-### 2.3 単体テスト
-
-`tests/LocalLlmDesktop.Tests/AudioPlaybackServiceTests.cs`を追加した。
-
-| テスト | 確認内容 |
-|---|---|
-| `PlayAsync_throws_when_audio_data_is_null` | nullデータの拒否 |
-| `PlayAsync_throws_when_audio_data_is_empty` | 空データの拒否 |
-| `PlayAsync_cancels_before_playback_starts` | 再生開始前のキャンセル |
-
-TASK22-1完了。
-
-## 3. TASK22-2：MainViewModelへの再生サービス統合
-
-`MainViewModel`に`IAudioPlaybackService`を省略可能なコンストラクター引数として追加した。
-
-主な追加要素：
-
-- `_audioPlaybackService`
-- `VoicePlaybackStatus`
-- `IsVoicePlaybackAvailable`
-
-`GenerateVoiceResponseAsync()`を変更し、VOICEVOXによる音声合成完了後に再生サービスを呼び出す構成とした。
-
-処理順序：
-
-1. VOICEVOXによる音声合成。
-2. 生成されたWAVデータの取得。
-3. `VoiceOutputStatus`を更新。
-4. `VoicePlaybackStatus`を「再生中」に更新。
-5. `IAudioPlaybackService.PlayAsync()`を実行。
-6. 再生完了後に「再生完了」へ更新。
-
-音声合成と音声再生の例外処理を分離した。
-
-これにより、音声合成または音声再生に失敗しても、Ollamaのチャット応答は維持される。
-
-### App側の統合
-
-`App.axaml.cs`でWindows環境の場合に`AudioPlaybackService`を生成し、MainViewModelへ注入するよう変更した。
-
-Ollama接続成功時・失敗時の両方で同じ再生サービスを渡す。
-
-TASK22-2完了。
-
-## 4. TASK22-3：再生状態のUI表示
-
-`MainViewModel`に`VoicePlaybackStatus`を追加し、`Views/MainWindow.axaml`に表示を追加した。
-
-音声入力モードで以下の状態を確認できる。
-
-| 状態 | 表示例 |
-|---|---|
-| 初期状態 | 待機中 |
-| 再生中 | 再生中 |
-| 正常終了 | 再生完了 |
-| 再生失敗 | 再生エラー |
-| サービス未利用 | 音声再生を利用できません |
-
-音声入力・音声合成・音声再生の各状態を個別に表示する構成とした。
-
-なお、独立した再生停止ボタンや再生中断用UIは今回の実装対象外とした。
-
-TASK22-3完了。
-
-## 5. TASK22-4：再生処理の単体テスト
-
-`tests/LocalLlmDesktop.Tests/MainViewModelTests.cs`に以下のテストを追加した。
-
-- `Voice_response_is_played_after_synthesis`
-- `Playback_failure_does_not_fail_chat_response`
-
-確認内容：
-
-- VOICEVOXの音声合成後に再生サービスが呼び出される。
-- VOICEVOXが生成した音声データが再生サービスへ渡される。
-- 再生成功時に`VoicePlaybackStatus`が「再生完了」になる。
-- 再生失敗時に「再生エラー」が表示される。
-- 再生失敗時もチャット応答が維持される。
-- チャットのステータスが正常終了を示す`done.`になる。
-
-実際の音声出力装置には依存せず、スタブを使用してViewModelの状態遷移を検証した。
-
-TASK22-4完了。
-
-## 6. TASK22-5：実機検証・最終レビュー
-
-### 6.1 実機検証
-
-VOICEVOX ENGINEを起動した状態でアプリケーションを実行し、音声入力から音声再生までの一連の動作を確認した。
-
-| テスト項目 | 結果 |
-|---|---|
-| マイクによる音声入力 | 成功 |
-| Whisperによる日本語認識 | 成功 |
-| Ollamaへの自動送信 | 成功 |
-| Ollamaからの回答取得 | 成功 |
-| VOICEVOXによる音声合成 | 成功 |
-| 生成された音声の実機再生 | 成功 |
-| 再生状態のUI表示 | 成功 |
-| 読み上げ音声の誤送信 | 発生せず |
-
-Ollamaが生成した回答文が実際に読み上げられることを確認した。
-
-また、読み上げ音声がマイク経由で次の入力として誤送信されないことも確認した。
-
-### 6.2 テスト・ビルド結果
-
-| 検証 | 結果 |
-|---|---:|
-| Debugテスト | 86/86 成功 |
-| Releaseテスト | 88/88 成功 |
-| Releaseビルド | 成功 |
-| コンパイラ警告 | 0件 |
-| コンパイルエラー | 0件 |
-
-### 6.3 GitHubへの反映・レビュー
-
-- Repository：`AsahiAGM/LocalLlmDesktop`
-- Branch：`ai_driven_dev`
-- Commit：`f2dbe6700ba863ab3387be5d26ca0bce17b23610`
-- Commit message：`task22 audiooutputservice integration finish`
-
-Push後にGitHubの最新版を取得し、再生サービス、ViewModel統合、App側の注入、UI、単体テストを確認した。
-
-STEP22を完了として問題ないことを確認した。
-
-TASK22-5完了。
-
-## 7. STEP22全体の評価
-
-**STEP22：完了**
-
-| TASK | 内容 | 状態 |
-|---|---|---|
-| 22-1 | 音声再生サービスの実装 | 完了 |
-| 22-2 | MainViewModelへの統合 | 完了 |
-| 22-3 | 再生状態のUI表示 | 完了 |
-| 22-4 | 再生処理の単体テスト | 完了 |
-| 22-5 | 実機検証・最終レビュー | 完了 |
-
-STEP22では、STEP21で生成可能になったWAVデータをアプリケーションから実際に再生する機能を実装した。
-
-音声入力からWhisper、Ollama、VOICEVOX、NAudioによる音声再生までの一連の処理が実機で正常に動作することを確認した。
-
-また、読み上げ音声が次の入力として誤送信されないことも実機で確認した。
-
-## 8. 残課題・留意事項
-
-1. 再生サービス単体の再生中キャンセルについては、実機・単体テストともに詳細な検証が未実施。
-2. 再生停止専用のUIは未実装。
-3. 再生中のマイク入力制御は、現在の処理順序によって誤送信が発生しないことを実機確認したが、明示的な入力排他制御としては未整理。
-4. アプリケーション終了時は進行中のチャット処理を待つ構成だが、再生処理単体の停止・終了管理は今後の改善対象。
-
-## 9. 次工程：STEP23 音声入出力の統合・仕上げ
-
-STEP23では、音声入力・音声合成・音声再生の一連の処理を統合し、状態管理と終了処理を仕上げる。
-
-予定内容：
-
-1. 再生中のマイク入力制御の明確化。
-2. 再生終了後の音声入力再開動作の確認。
-3. 音声入力・音声合成・音声再生の状態遷移の整理。
-4. 再生停止・キャンセル処理の検証と必要な実装。
-5. アプリケーション終了時の音声関連リソース管理の確認。
-6. 正常系・異常系の統合テスト。
-7. Debug/ReleaseテストおよびReleaseビルド。
-8. 実機での最終検証。
-9. GitHubへのPushと最終レビュー。
-
-# STEP23 総括：音声入出力の統合・非同期処理・終了制御
-STEP23 完了
-## 1. 実装目的
-Whisperによる音声入力、Ollamaによるチャット処理、VOICEVOXによる音声合成、NAudioによる音声再生を統合し、連続した音声対話を安定して実行できるようにする。
-
-特に以下の動作を保証することを目標とした。
-- 音声入力から音声再生までを直列に処理する。
-- 音声入力停止によって送信済みのチャット処理をキャンセルしない。
-- 音声再生中に次の録音を開始しない。
-- モード切替によって進行中の音声応答を不意に中断しない。
-- アプリ終了時に進行中の処理が完了するまで待機する。
-## 2. TASK別の実装内容
-### TASK23-1：音声入力と再生の直列処理
-- VoiceInputServiceTests.cs を追加。
-- 音声認識後のコールバック処理が完了するまで、次の録音を開始しないことをテスト。
-- RunAsync() のループ内でコールバックを await する構造を確認。
-- 音声認識からチャット応答・音声再生までの処理順序を維持。
-### TASK23-2：停止・モード切替時の動作整理
-- SendMessageAsync() の開始時点で音声入力モードかどうかを取得。
-- モード切替後も、送信開始時に決定した音声応答の有無を維持。
-- 音声入力停止後も、送信済みのチャット処理と音声再生を継続。
-- 以下のテストを追加。
-  - Switching_to_text_mode_does_not_cancel_voice_response_already_sent
-  - Stopping_voice_input_does_not_cancel_audio_playback
-### TASK23-3：音声再生のキャンセル・例外処理
-- AudioPlaybackService に IWavePlayer の生成処理を注入できる仕組みを追加。
-- WaveOut を使用する実装と、テスト用の FakeWavePlayer を分離。
-- 再生中のキャンセル時に Stop() を実行。
-- 再生停止時の例外や PlaybackStopped イベントのエラーを適切に処理。
-- 以下のテストを追加。
-  - 再生中のキャンセル
-  - キャンセル時の Stop() 失敗
-  - 再生停止時のエラー
-### TASK23-4：アプリ終了時の統合検証
-- 音声入力サービスの停止と、進行中のチャット処理の完了を待機する終了処理を確認。
-- 音声再生中も、再生完了までアプリ終了を待機することを確認。
-- AudioRecoder の録音処理タスクが二重起動しないよう修正。
-- MainViewModelTests.cs に Shutdown_waits_for_in_progress_audio_playback を追加。
-- 実機で以下を確認。
-  - 通常終了
-  - VOICEVOX再生中の終了
-  - Ollama応答生成中の終了
-### TASK23-5：統合テスト・実機検証・最終確認
-- testbuildlld 成功。
-- 音声入力から音声再生までの一連の動作を確認。
-- 連続した音声入力が正常に処理されることを確認。
-- 音声入力停止後も送信済みのチャット処理・音声再生が継続することを確認。
-- テキスト入力モードでは音声合成・再生が行われないことを確認。
-- 音声入力モードへの復帰と再開を確認。
-- 音声再生中の停止操作でもチャット応答が保持されることを確認。
-3. 最終的な動作構成
-```
-音声入力モード
-    |
-    v
-録音開始
-    |
-    v
-無音検出
-    |
-    v
-Whisper 音声認識
-    |
-    v
-Ollama チャット処理
-    |
-    v
-VOICEVOX 音声合成
-    |
-    v
-NAudio 音声再生
-    |
-    v
-再生完了
-    |
-    v
-次の録音開始
-```
-
-音声入力停止時は、録音ループの停止を行う一方、すでに送信されたチャット処理や音声再生には影響させない設計とした。
-## 4. 検証結果
-検証項目	結果
-音声入力・認識	成功
-Ollamaへの自動送信	成功
-VOICEVOX音声合成	成功
-NAudio音声再生	成功
-連続音声入力	成功
-音声入力停止後の処理継続	成功
-モード切替時の音声応答維持	成功
-再生中のキャンセル処理	テスト成功
-再生エラー処理	テスト成功
-アプリ終了時の処理待機	実機確認済み
-Debug / Release テスト・Releaseビルド	testbuildlld 成功
-
-※今回の最終実行結果について、個別のテスト件数・警告件数は提示されていないため、ここでは数値を記載していません。
-## 5. STEP23の成果
-STEP23によって、音声入力・チャット処理・音声合成・音声再生が一連の非同期ワークフローとして統合された。
-
-また、録音停止・モード切替・再生キャンセル・アプリ終了といった状態変化に対する処理方針を整理し、実機でも主要な動作を確認した。
-
-## 更新履歴
-
-| 日付 | 内容 |
-|---|---|
-| 2026-11-26 | Ollama接続先の外部設定化、Resolver実装、単体テスト環境整備、15件のテスト成功を記録 |
-| 2026-11-26 | STEP14完了：Ollama接続先ResolverのWarning対応、異常系テスト拡充、単体テスト35件成功 |
-| 2026-11-27 | STEP15完了：WarningのUI統合、ViewModelテスト、実環境検証、単体テスト44件成功 |
-| 2026-12-02 | STEP16〜18完了：Whisper.net / CUDA / NAudio導入、マイク録音、Whisperによる日本語音声認識を実装・検証 |
-| 2026-12-03 | STEP19完了：Silero VAD採用、無音検出による自動録音停止、VAD設定のJSON化、実機での連続録音・Whisper認識確認、単体テスト58件成功 |
-| 2026-12-03 | STEP20完了：Whisper/VAD初期化、音声入力の自動送信、停止・終了処理の堅牢化、Debug75/75・Release77/77成功、実機確認完了 |
-| 2026-12-03 | STEP21完了：VOICEVOX ENGINE採用、ライセンス確認、API単体検証、文章長別性能検証、.NET統合、Debug81/81・Release83/83成功、実機で正常系・異常系確認、GitHubレビュー完了 |
-| 2026-12-03 | STEP22完了：NAudioによる音声再生サービス実装、MainViewModel統合、再生状態UI追加、単体テストDebug86/86・Release88/88成功、実機で音声再生と誤送信なしを確認、GitHubレビュー完了 |
+The purpose of this log is to preserve the actual development process, including failed approaches and corrected assumptions.
