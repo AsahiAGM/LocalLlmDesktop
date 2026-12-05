@@ -73,7 +73,7 @@ Each document has a different responsibility.
 
 The current `Plan.md` is the authoritative source for the active Step and Task sequence.
 
-`Development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
+`development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
 
 `Architecture.md` describes the actual implementation, not planned architecture.
 
@@ -123,7 +123,7 @@ When the user requests documentation maintenance:
 - Verify consistency across all affected documents before presenting the final content.
 
 
-## 5. Development Principles
+## 5. development Principles
 
 ### 5.1 Understand Before Changing
 
@@ -274,14 +274,14 @@ When a task reveals a necessary additional task:
 
 1. Explain why the additional task is required.
 2. Determine whether it belongs to the current Step.
-3. Record the plan change in `Development_log.md`.
+3. Record the plan change in `development_log.md`.
 4. Update `Plan.md` if the active task sequence or acceptance criteria change.
 
 Do not rewrite the entire plan for minor implementation details.
 
-## 9. Development Log Management
+## 9. development Log Management
 
-`Development_log.md` is the historical record.
+`development_log.md` is the historical record.
 
 Update it:
 
@@ -342,7 +342,7 @@ When an implementation changes component responsibilities, dependencies, or syst
 1. Verify the implementation.
 2. Determine whether the architecture has actually changed.
 3. Update the affected architectural sections.
-4. Keep implementation history in `Development_log.md`.
+4. Keep implementation history in `development_log.md`.
 
 Avoid unnecessary architectural documentation changes for ordinary local implementation details.
 
@@ -419,7 +419,7 @@ Before declaring a Step complete:
 - Verify all Tasks.
 - Verify all Step acceptance criteria.
 - Verify the required regression tests.
-- Record the completed Step in `Development_log.md`.
+- Record the completed Step in `development_log.md`.
 - Prepare the next Step in `Plan.md` only when its scope is established.
 
 Never report completion based solely on the absence of compilation errors.

@@ -23,8 +23,8 @@ This document describes the implemented system, not the future development plan.
 - Do not record individual development tasks or implementation history here.
 - Do not describe planned features as implemented features.
 - When implementation and documentation disagree, verify the source code and update this document to match the actual implementation.
-- Development priorities and implementation order belong to `Plan.md`.
-- Historical decisions and implementation records belong to `Development_log.md`.
+- development priorities and implementation order belong to `Plan.md`.
+- Historical decisions and implementation records belong to `development_log.md`.
 
 ---
 
@@ -123,7 +123,7 @@ LocalLlmDesktop/
 │       └── Automated tests
 │
 ├── tools/
-│   └── Development and diagnostic utilities
+│   └── development and diagnostic utilities
 │
 ├── App.axaml
 ├── App.axaml.cs
@@ -647,4 +647,4 @@ This document does not define:
 - Detailed test execution results.
 - Historical design discussions.
 
-These belong to `Plan.md`, `Prompt.md`, and `Development_log.md` according to their respective responsibilities.
+These belong to `Plan.md`, `prompt.md`, and `development_log.md` according to their respective responsibilities.

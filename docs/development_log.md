@@ -3,7 +3,7 @@
 
 ## 1. Document Purpose
 
-This document records the actual development history of LocalLlmDesktop.
+This Document records the actual development history of LocalLlmDesktop.
 
 It is the authoritative source for:
 
@@ -15,13 +15,13 @@ It is the authoritative source for:
 - Additional tasks discovered during development.
 - Remaining technical issues.
 
-This document is a historical record, not the active development plan.
+This Document is a historical record, not the active development plan.
 
 The implementation order and active task sequence are managed exclusively by `Plan.md`.
 
 ## 2. Maintenance Rules
 
-Update this document:
+Update this Document:
 
 - When a meaningful Task is completed.
 - When a Step is completed.
@@ -139,7 +139,7 @@ Acceptance criteria:
 
 All acceptance criteria were satisfied.
 
-The initial failure caused by the incorrect Stop call count expectation remains documented above as historical information. It was not a confirmed production implementation defect.
+The initial failure caused by the incorrect Stop call count expectation remains Documented above as historical information. It was not a confirmed production implementation defect.
 
 ### STEP24 - Completion (2026-12-05)
 
@@ -551,4 +551,20 @@ Application build after production correction: Pending.
 Runtime verification: Not applicable to this unit-level task.
 
 ---
+
+### 2026-12-05 - STEP24 Historical Status Clarification
+
+The earlier STEP24 entries containing `In Progress` and
+`Remaining Verification` describe the development state before
+STEP24-2-2 was completed.
+
+Those entries are historical records and have been superseded by
+the subsequent completion records:
+
+- STEP24-2-2 - Completion and Verification
+- STEP24 - Completion
+
+STEP24 has no outstanding acceptance criteria.
+
+The historical entries above are intentionally preserved.
 
