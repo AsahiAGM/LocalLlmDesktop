@@ -181,6 +181,7 @@ public class AudioRecorder : IAudioRecorder
         WaveIn waveIn;
         Task<Exception?> stoppedTask;
         Task? processingTask;
+        SpeechEndDetector speechEndDetector;
         string outputPath;
 
         lock (_sync)
@@ -194,6 +195,9 @@ public class AudioRecorder : IAudioRecorder
                 throw new InvalidOperationException(
                     "Recording is already stopping.");
             }
+            speechEndDetector = _speechEndDetector
+                ?? throw new InvalidOperationException(
+                    "Speech end detector is not initialized.");
 
             _stopRequested = true;
 
@@ -271,7 +275,36 @@ public class AudioRecorder : IAudioRecorder
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        return outputPath;
+        var trimmedOutputPath = Path.Combine(
+            Path.GetTempPath(),
+            $"LocalLlmDesktop-{Guid.NewGuid():N}-trimmed.wav");
+
+        string finalizedPath;
+
+        try
+        {
+            finalizedPath = FinalizeRecordingFile(
+                outputPath,
+                trimmedOutputPath,
+                speechEndDetector.SpeechStart,
+                speechEndDetector.SpeechEnd);
+        }
+        catch
+        {
+            // Finalization failed. The original recording is no longer
+            // going to be returned to the caller.
+            TryDeleteFile(outputPath);
+            throw;
+        }
+
+        // Cancellation may have been requested while trimming was running.
+        if (cancellationToken.IsCancellationRequested)
+        {
+            TryDeleteFile(finalizedPath);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return finalizedPath;
     }
 
 
