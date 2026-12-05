@@ -15,6 +15,7 @@ Remove unnecessary silence before and after speech while preserving natural paus
 
 Improve Whisper input quality without redesigning the existing voice-input architecture.
 
+
 ## 2. Current Implementation State
 
 The following points have been confirmed from the current source code:
@@ -24,15 +25,21 @@ The following points have been confirmed from the current source code:
 - Captured PCM data is queued for asynchronous VAD processing.
 - `SpeechEndDetector` tracks the earliest detected speech start and latest detected speech end.
 - `AudioRecorder.StopRecordingAsync()` waits for recording finalization and VAD queue processing.
-- `AudioRecorder.StopRecordingAsync()` currently returns the original recording file.
-- `WaveAudioTrimmer` exists as a standalone utility.
-- `WaveAudioTrimmer` is not yet integrated into `AudioRecorder`.
-- `VoiceInputService` passes the returned recording file to Whisper.
+- `AudioRecorder.StopRecordingAsync()` still returns the original recording file.
+- `AudioRecorder.FinalizeRecordingFile()` has been implemented as an internal finalization helper.
+- When both speech boundaries are unavailable, `FinalizeRecordingFile()` returns the original recording file unchanged.
+- When only one speech boundary is available, `FinalizeRecordingFile()` throws an `InvalidOperationException`.
+- When both speech boundaries are available, `FinalizeRecordingFile()` invokes `WaveAudioTrimmer` with 200 ms leading and trailing padding.
+- The original recording is deleted on a best-effort basis only after trimming succeeds.
+- `WaveAudioTrimmer` provides safe WAV trimming and output-file ownership handling.
+- `FinalizeRecordingFile()` is not yet called by the active recording workflow.
+- `VoiceInputService` still passes the original recording file returned by `AudioRecorder` to Whisper.
 - `VoiceInputService` attempts to delete the returned temporary file in its `finally` block.
 
-The detected speech boundaries are not yet applied to the WAV file passed to Whisper.
+The finalization contract is now defined and unit-tested, but speech-range trimming has not yet been integrated into the active Whisper input workflow.
 
 These statements describe the inspected implementation, not the intended final behavior.
+
 
 ## 3. Scope
 
@@ -140,35 +147,85 @@ Acceptance criteria:
 
 All TASK25-1 implementation and verification requirements are considered complete.
 
+
 ### TASK25-2 - Recording Finalization Contract and Tests
 
-Status: In Progress
+Status: Completed
 
-Design and test the recording-finalization behavior independently of physical microphone hardware where practical.
+Implementation:
 
-Cover:
+- Added `AudioRecorder.FinalizeRecordingFile()` as an internal finalization helper.
+- Defined the behavior when both speech boundaries are unavailable.
+- Defined the behavior when only one speech boundary is available.
+- Applied 200 ms leading and trailing padding when a valid speech range is available.
+- Delete the original recording only after trimming succeeds.
+- Return the finalized WAV path to the caller.
+- Preserve the original recording when trimming fails.
+- Keep original-file deletion best-effort.
 
-- Speech boundaries are available after the VAD processing queue has completed.
-- A recording with detected speech produces a valid speech-range candidate.
-- A recording without detected speech has an explicit, documented outcome.
-- Trimming failure does not return an invalid file.
-- Temporary-file ownership and deletion responsibility are unambiguous.
-- The returned file contract for Whisper is explicit.
+Behavioral contract:
 
-Avoid adding a new class solely to make a test possible.
+1. When both speech boundaries are null, return the original recording path without creating a trimmed file.
+2. When exactly one speech boundary is null, throw `InvalidOperationException`.
+3. When both boundaries are available, create a trimmed WAV file using 200 ms leading and trailing padding.
+4. Delete the original recording only after trimming has completed successfully.
+5. When trimming fails, propagate the exception and preserve the original recording.
+6. The caller is responsible for cleaning up the returned recording file.
+7. Original-file deletion after successful trimming is best-effort and is not guaranteed if filesystem cleanup fails.
 
-First evaluate whether existing classes and interfaces can expose the required behavior cleanly.
+Tests:
+
+- `FinalizeRecordingFile_trims_speech_range_and_deletes_original`
+- `FinalizeRecordingFile_returns_original_when_speech_was_not_detected`
+- `FinalizeRecordingFile_throws_when_only_one_speech_boundary_exists`
+- `FinalizeRecordingFile_preserves_original_when_trimming_fails`
+
+Verification:
+
+- Debug test suite: 119/119 passed.
+- Release test suite: 121/121 passed.
+- Debug application build: succeeded.
+- Release application build: succeeded.
+
+Acceptance criteria:
+
+1. A valid speech range produces a correctly formatted trimmed WAV file.
+2. Leading and trailing padding are both 200 ms.
+3. A recording without detected speech returns the original file.
+4. An incomplete speech range is rejected.
+5. Trimming failure does not delete or modify the original recording.
+6. The original recording is deleted only after successful trimming.
+7. The returned file contract is explicit.
+8. Debug and Release test suites pass.
+9. Debug and Release application builds succeed.
+
+All TASK25-2 implementation and verification requirements are considered complete.
+
+Limitations:
+
+- The helper is not yet integrated into `StopRecordingAsync()`.
+- The active Whisper input workflow still receives the original recording.
+- Integration and end-to-end temporary-file ownership verification remain assigned to subsequent tasks.
+
+
 
 ### TASK25-3 - Integrate Trimming into AudioRecorder
 
+Status: In Progress
+
 - Stop microphone recording and finalize the original WAV writer.
 - Complete and await queued VAD processing before reading speech boundaries.
-- Obtain the final speech start and end values.
-- Apply 200 ms leading and trailing padding.
-- Return the trimmed WAV file when a valid speech range exists.
-- Define the no-speech outcome consistently with TASK25-2.
-- Delete the original recording file only after the trimmed output has been created successfully.
+- Obtain the final `SpeechStart` and `SpeechEnd` values from `SpeechEndDetector`.
+- Generate a unique output path for the trimmed WAV file.
+- Invoke `FinalizeRecordingFile()` after VAD processing has completed.
+- Apply 200 ms leading and trailing padding when a valid speech range exists.
+- Return the trimmed WAV file when trimming succeeds.
+- Return the original recording when no speech boundaries are available.
+- Handle incomplete speech boundaries as an error.
+- Delete the original recording only after the trimmed output has been created successfully.
 - Preserve cancellation and exception behavior.
+- Ensure that original and trimmed temporary files do not become orphaned when finalization fails.
+
 
 ### TASK25-4 - Verify Whisper Input and Failure Paths
 
@@ -237,10 +294,13 @@ This file is the sole authority for the active Step and task order.
 
 It does not independently define task order.
 
+
 Current progress:
 
 - TASK25-1: Completed.
-- TASK25-2: In Progress.
+- TASK25-2: Completed.
+- TASK25-3: In Progress.
+
 
 A Task is complete only when its acceptance criteria have been verified.
 

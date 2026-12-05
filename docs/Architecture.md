@@ -369,6 +369,18 @@ Its responsibilities include:
 - Detect speech activity and speech termination.
 - Coordinate recording shutdown and VAD queue completion.
 - Return the finalized recording file.
+- Provide an internal recording-finalization helper that applies detected speech boundaries to a WAV file.
+- Preserve the original recording when no speech boundaries are available.
+- Preserve the original recording when trimming fails.
+- Transfer the finalized file path to the caller after successful finalization.
+
+`AudioRecorder.FinalizeRecordingFile()` defines the recording-finalization contract.
+
+When both speech boundaries are available, it invokes `WaveAudioTrimmer` with 200 ms leading and trailing padding. The original recording is deleted on a best-effort basis only after trimming succeeds.
+
+When both boundaries are unavailable, the original recording path is returned unchanged. An incomplete boundary pair is rejected.
+
+This helper is currently not invoked by `StopRecordingAsync()`. Integration into the active recording workflow is pending.
 
 The VAD processing queue uses a bounded `Channel<byte[]>` with a single reader.
 
@@ -412,7 +424,15 @@ Supported input format:
 
 The utility supports leading and trailing padding and clamps the selected range to the available audio boundaries.
 
-Important limitation:
+Important implementation state:
+
+`WaveAudioTrimmer` is invoked by the internal `AudioRecorder.FinalizeRecordingFile()` helper.
+
+However, `FinalizeRecordingFile()` has not yet been integrated into the active recording workflow.
+
+The current implementation of `AudioRecorder.StopRecordingAsync()` still returns the original finalized recording file. It does not yet apply the detected speech boundaries.
+
+Therefore, speech-range trimming is not yet part of the active Whisper input workflow.
 
 `WaveAudioTrimmer` has not yet been integrated into `AudioRecorder`.
 

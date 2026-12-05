@@ -420,23 +420,30 @@ Next Step preparation:
 
 ---
 
+
 ## 9. Current State
 
 Current Step: STEP25
 
 Current focus: VAD speech-range trimming and Whisper input optimization.
 
-Current Task: TASK25-2
+Current Task: TASK25-3
 
 Current status:
 
 - TASK25-1 WaveAudioTrimmer Safety: Completed.
-- Debug test suite: 115/115 passed.
-- Release test suite: 117/117 passed.
-- Release application build: succeeded.
-- TASK25-2 Recording Finalization Contract and Tests: In Progress.
+- TASK25-2 Recording Finalization Contract and Tests: Completed.
+- TASK25-1 Debug test suite: 115/115 passed.
+- TASK25-1 Release test suite: 117/117 passed.
+- TASK25-1 Release application build: succeeded.
+- TASK25-2 Debug test suite: 119/119 passed.
+- TASK25-2 Release test suite: 121/121 passed.
+- TASK25-2 Debug application build: succeeded.
+- TASK25-2 Release application build: succeeded.
+- TASK25-3 Integrate Trimming into AudioRecorder: In Progress.
 
 The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
+
 
 
 ---
@@ -665,3 +672,104 @@ The following concerns belong to subsequent tasks:
 
 These are not outstanding TASK25-1 acceptance criteria.
 
+
+---
+
+### 2026-12-05 - STEP25 TASK25-2 Completion and Verification
+
+Branch: `ai_driven_dev`
+
+Commit: `535478d67589f8111a0a9a68619e765a7d0bb0e2`
+
+Step/Task: STEP25 / TASK25-2
+
+Status: Completed
+
+#### Objective
+
+Define and test the recording-finalization contract before integrating speech-range trimming into the active recording workflow.
+
+#### Modified Files
+
+- `Services/AudioRecorder.cs`
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+#### Implementation Changes
+
+Added the internal static method:
+
+`AudioRecorder.FinalizeRecordingFile()`
+
+The method defines the following behavior:
+
+- Returns the original recording when both speech boundaries are unavailable.
+- Rejects an incomplete speech range with `InvalidOperationException`.
+- Invokes `WaveAudioTrimmer.Trim()` when both speech boundaries are available.
+- Applies 200 ms leading and trailing padding.
+- Deletes the original recording on a best-effort basis after successful trimming.
+- Returns the trimmed file path after successful trimming.
+- Preserves the original recording when trimming fails.
+
+#### Tests Added
+
+- `FinalizeRecordingFile_trims_speech_range_and_deletes_original`
+- `FinalizeRecordingFile_returns_original_when_speech_was_not_detected`
+- `FinalizeRecordingFile_throws_when_only_one_speech_boundary_exists`
+- `FinalizeRecordingFile_preserves_original_when_trimming_fails`
+
+The tests use temporary WAV files and do not require physical microphone hardware.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+Debug test suite:
+
+- 119/119 passed.
+- 0 failed.
+
+Release test suite:
+
+- 121/121 passed.
+- 0 failed.
+
+Debug application build:
+
+- Succeeded.
+
+Release application build:
+
+- Succeeded.
+
+These results were reported by the developer after executing `testbuildlld`.
+
+#### Acceptance Criteria
+
+1. A valid speech range produces a trimmed WAV file.
+2. Leading and trailing padding are both 200 ms.
+3. A recording without detected speech returns the original file.
+4. An incomplete speech range is rejected.
+5. Trimming failure preserves the original recording.
+6. Original-file deletion occurs only after successful trimming.
+7. The returned file contract is explicit.
+8. Debug and Release test suites pass.
+9. Debug and Release application builds succeed.
+
+All TASK25-2 acceptance criteria are considered satisfied.
+
+#### Limitations and Remaining Work
+
+- `FinalizeRecordingFile()` is not yet invoked by `StopRecordingAsync()`.
+- The active recording workflow still returns the original WAV file.
+- Whisper still receives the original recording rather than the trimmed output.
+- Integration into the active recording workflow is assigned to TASK25-3.
+- End-to-end temporary-file ownership and cleanup verification remain assigned to TASK25-4.
+- Runtime recognition-quality comparison remains assigned to TASK25-5.
+
+Runtime verification:
+
+- No separate microphone or Whisper runtime verification was performed for this Task.
+
+Push status: Completed
+
+Commit: `535478d67589f8111a0a9a68619e765a7d0bb0e2`
