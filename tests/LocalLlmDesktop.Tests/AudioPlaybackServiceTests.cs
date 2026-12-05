@@ -237,6 +237,8 @@ public class AudioPlaybackServiceTests
         player.Complete();
 
         await playTask;
+
+        Assert.Equal(1, player.DisposeCallCount);
     }
 
     [Theory]

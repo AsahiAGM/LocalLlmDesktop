@@ -132,6 +132,58 @@ The relevant WAV streaming tests must establish:
 5. Existing streaming tests continue to pass.
 6. No regression is introduced in normal playback behavior.
 
+### STEP25：音声入力区間の最適化とWhisper入力品質改善
+計画案・未着手
+目的
+
+VADが検出した発話区間をWhisperへの入力に反映し、発話前後の不要な無音を除去する。発話中の自然な間は保持する。
+
+現状の問題
+
+SpeechEndDetector は発話開始・終了時刻を保持していますが、AudioRecorder.StopRecordingAsync() は現在、録音したWAV全体を返しています。
+
+つまり、発話区間の情報が実際のWhisper入力に利用されていません。
+
+TASK25-1：WaveAudioTrimmerの安全性確認
+- 出力先に既存ファイルがある場合の上書き防止
+- トリミング失敗時の一時ファイル削除
+- 元ファイルを破壊しないこと
+- 例外発生時に元の例外を保持すること
+TASK25-2：録音ファイル確定処理のテスト設計
+- 発話区間が取得できる場合
+- 発話区間が取得できない場合
+- トリミング失敗時
+- 一時ファイルの所有権と削除責任
+- Whisperへ渡すファイルの契約
+録音デバイスに依存せず検証できる処理は、可能な限り分離してテストします。ただし、必要性を確認せず新しいクラスを増やすことは避けます。
+
+TASK25-3：AudioRecorderへの統合
+- StopRecordingAsync() で録音停止を完了する
+- VADキュー処理の終了を待つ
+- SpeechStart / SpeechEnd を取得する
+- 前後200msの余白を残してトリミングする
+- トリミング済みWAVを返す
+- 元録音ファイルを適切に削除する
+TASK25-4：Whisper入力と例外系の検証
+- トリミング済みファイルがWhisperへ渡ること
+- 発話が検出されない場合の扱い
+- キャンセル時の一時ファイル削除
+- トリミング失敗時に不完全なWAVをWhisperへ渡さないこと
+TASK25-5：実機検証
+- 短い発話
+- 長い発話
+- 発話中の自然な無音
+- 発話開始直後の音声欠落
+- Whisper認識結果の比較
+
+STEP25で維持する設計条件
+- 発話中の短い無音や自然な間は削除しない。
+- 前後の余白は初期値200msとする。
+- PCM 16kHz、16bit、monoを前提とする。
+- WaveFileReader / WaveFileWriter を使い、WAVヘッダーとサンプルフレーム境界を維持する。
+- Whisperのno-speech thresholdは、トリミングの実機比較を行う前に安易に変更しない。
+なお、現行の RecordUntilSilenceAsync() はVADが発話を一度も検出しない場合、通常の無音終了条件を成立させません。この挙動は発話区間のトリミングとは別の問題なので、STEP25で必要性を検証し、無関係な変更を混ぜないようにします。
+
 ## 5. Verification Requirements
 
 Execute the relevant test suite after each meaningful change.
