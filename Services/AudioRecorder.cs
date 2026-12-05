@@ -237,32 +237,56 @@ public class AudioRecorder : IAudioRecorder
                 ex);
         }
 
-        var recordingError = await stoppedTask.ConfigureAwait(false);
-
-        Exception? processingError = null;
-        
-        if (processingTask is not null)
+        try
         {
-            try
+            var recordingError = await stoppedTask.ConfigureAwait(false);
+
+            return await FinalizeRecordingAfterProcessingAsync(
+                outputPath,
+                processingTask ?? Task.CompletedTask,
+                recordingError,
+                speechEndDetector,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_sync)
             {
-                await processingTask.ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                processingError = ex;
+                _stopRequested = false;
             }
         }
+    }
 
-        lock (_sync)
+    /// <summary>
+    /// Waits for audio processing to complete and finalizes the recorded WAV file.
+    /// </summary>
+    internal static async Task<string> FinalizeRecordingAfterProcessingAsync(
+        string inputPath,
+        Task processingTask,
+        Exception? recordingError,
+        SpeechEndDetector speechEndDetector,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
+        ArgumentNullException.ThrowIfNull(processingTask);
+        ArgumentNullException.ThrowIfNull(speechEndDetector);
+
+        Exception? processingError = null;
+
+        try
         {
-            _stopRequested = false;
+            await processingTask.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            processingError = ex;
         }
 
         var error = recordingError ?? processingError;
 
         if (error is not null)
         {
-            TryDeleteFile(outputPath);
+            TryDeleteFile(inputPath);
 
             throw new InvalidOperationException(
                 "An error occurred while recording or processing audio.",
@@ -271,11 +295,11 @@ public class AudioRecorder : IAudioRecorder
 
         if (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteFile(outputPath);
+            TryDeleteFile(inputPath);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        var trimmedOutputPath = Path.Combine(
+        var outputPath = Path.Combine(
             Path.GetTempPath(),
             $"LocalLlmDesktop-{Guid.NewGuid():N}-trimmed.wav");
 
@@ -284,20 +308,20 @@ public class AudioRecorder : IAudioRecorder
         try
         {
             finalizedPath = FinalizeRecordingFile(
+                inputPath,
                 outputPath,
-                trimmedOutputPath,
                 speechEndDetector.SpeechStart,
                 speechEndDetector.SpeechEnd);
         }
         catch
         {
-            // Finalization failed. The original recording is no longer
-            // going to be returned to the caller.
-            TryDeleteFile(outputPath);
+            // The finalized file will not be returned to the caller.
+            TryDeleteFile(inputPath);
             throw;
         }
 
-        // Cancellation may have been requested while trimming was running.
+        // Trimming itself is not cancellable.
+        // If cancellation was requested during trimming, delete the result.
         if (cancellationToken.IsCancellationRequested)
         {
             TryDeleteFile(finalizedPath);
@@ -306,7 +330,6 @@ public class AudioRecorder : IAudioRecorder
 
         return finalizedPath;
     }
-
 
     /// <summary>
     /// Finalizes a recorded WAV file using the detected speech range.

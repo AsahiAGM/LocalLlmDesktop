@@ -1,10 +1,14 @@
 
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Runtime.Versioning;
 using LocalLlmDesktop.Services;
 using NAudio.Wave;
 using Xunit;
+using System.Threading;
+using System.Threading.Tasks;
+using LocalLlmDesktop.Models;
 
 namespace LocalLlmDesktop.Tests;
 
@@ -123,6 +127,168 @@ public class AudioRecorderTests
             File.ReadAllBytes(inputPath));
     }
 
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_waits_for_processing_before_reading_speech_range()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(inputPath, CreateTestPcmData(32000));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(
+                new[]
+                {
+                    new SpeechSegment(
+                        TimeSpan.FromMilliseconds(100),
+                        TimeSpan.FromMilliseconds(300))
+                }));
+
+        var processingCompletion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var finalizeTask =
+            AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                processingCompletion.Task,
+                null,
+                detector,
+                CancellationToken.None);
+
+        // Finalization must wait for VAD processing.
+        Assert.False(finalizeTask.IsCompleted);
+        Assert.True(File.Exists(inputPath));
+
+        // Simulate the final VAD result being produced by the processing task.
+        detector.Process(new byte[16000]);
+
+        processingCompletion.SetResult(true);
+
+        var result = await finalizeTask;
+
+        Assert.NotEqual(inputPath, result);
+        Assert.False(File.Exists(inputPath));
+        Assert.True(File.Exists(result));
+
+        using var reader = new WaveFileReader(result);
+
+        // 100ms - 200ms is clamped to 0ms.
+        // 300ms + 200ms = 500ms.
+        // 500ms * 16000 samples/sec * 2 bytes = 16000 bytes.
+        Assert.Equal(16000, reader.Length);
+    }
+
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_returns_original_when_speech_was_not_detected()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(inputPath, CreateTestPcmData(32000));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(Array.Empty<SpeechSegment>()));
+
+        var result =
+            await AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                Task.CompletedTask,
+                null,
+                detector,
+                CancellationToken.None);
+
+        Assert.Equal(inputPath, result);
+        Assert.True(File.Exists(inputPath));
+    }
+
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_deletes_original_when_processing_fails()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(inputPath, CreateTestPcmData(32000));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(Array.Empty<SpeechSegment>()));
+
+        var processingError = new InvalidOperationException("VAD failed");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                Task.FromException(processingError),
+                null,
+                detector,
+                CancellationToken.None));
+
+        Assert.Same(processingError, exception.InnerException);
+        Assert.False(File.Exists(inputPath));
+    }
+
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_deletes_original_when_trimming_fails()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(
+            inputPath,
+            CreateTestPcmData(16000),
+            new WaveFormat(8000, 16, 1));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(
+                new[]
+                {
+                    new SpeechSegment(
+                        TimeSpan.FromMilliseconds(100),
+                        TimeSpan.FromMilliseconds(300))
+                }));
+
+        detector.Process(new byte[16000]);
+
+        await Assert.ThrowsAsync<NotSupportedException>(
+            () => AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                Task.CompletedTask,
+                null,
+                detector,
+                CancellationToken.None));
+
+        Assert.False(File.Exists(inputPath));
+    }
+
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_deletes_original_when_cancelled_before_finalization()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(inputPath, CreateTestPcmData(32000));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(Array.Empty<SpeechSegment>()));
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                Task.CompletedTask,
+                null,
+                detector,
+                cancellationTokenSource.Token));
+
+        Assert.False(File.Exists(inputPath));
+    }
+
     private static byte[] CreateTestPcmData(int sampleCount)
     {
         var data = new byte[sampleCount * 2];
@@ -165,6 +331,30 @@ public class AudioRecorderTests
             {
                 Directory.Delete(Path, recursive: true);
             }
+        }
+    }
+
+    private sealed class StubVadService : IVadService
+    {
+        private readonly IReadOnlyList<SpeechSegment> _segments;
+
+        public StubVadService(IReadOnlyList<SpeechSegment> segments)
+        {
+            _segments = segments;
+        }
+
+        public IReadOnlyList<SpeechSegment> DetectSpeech(
+            ReadOnlySpan<float> samples)
+        {
+            return _segments;
+        }
+
+        public void Reset()
+        {
+        }
+
+        public void Dispose()
+        {
         }
     }
 }
