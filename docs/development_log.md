@@ -107,6 +107,126 @@ The following results must be recorded after execution:
 
 Do not mark this Task complete until the required verification is successful.
 
+
+### STEP24-2-2 - Completion and Verification (2026-12-05)
+
+Status: Completed
+
+Implementation and test changes:
+
+- Revised the EOF regression test for a WAV `data` chunk whose size is `uint.MaxValue`.
+- The test uses a 320-byte audio payload.
+- The test waits for EOF detection and `PlayCalled`.
+- The test explicitly completes the player and awaits the playback task.
+- Added an assertion verifying that the player is disposed exactly once after normal completion.
+- Removed reliance on the unjustified `StopCallCount == 1` expectation.
+
+Verification results:
+
+- Debug test suite: 114/114 passed.
+- Release test suite: 116/116 passed.
+- Release application build: succeeded.
+- These results were reported by the developer after executing `testbuildlld`.
+
+Acceptance criteria:
+
+1. EOF is detected when the underlying stream reaches its actual end.
+2. Playback can complete after EOF detection.
+3. The asynchronous playback task terminates.
+4. Player disposal is verified after normal completion.
+5. The test does not depend on an unjustified internal Stop call count.
+6. The existing test suite passes in both Debug and Release configurations.
+
+All acceptance criteria were satisfied.
+
+The initial failure caused by the incorrect Stop call count expectation remains documented above as historical information. It was not a confirmed production implementation defect.
+
+### STEP24 - Completion (2026-12-05)
+
+Completion date: 2026-12-05
+
+Objective:
+
+Improve the reliability of the voice-output streaming workflow and establish regression tests for WAV end-of-stream handling and resource lifecycle behavior.
+
+Completed Tasks:
+
+- STEP24-2-2: EOF Normal Completion Test
+
+Acceptance criteria:
+
+- The `uint.MaxValue` WAV data chunk is handled correctly when the underlying stream reaches EOF.
+- Playback completion and asynchronous task termination are verified.
+- Normal completion resource disposal is verified.
+- Debug and Release test suites pass.
+- No production implementation change was required for this Task.
+
+Build results:
+
+- Release application build: Succeeded.
+
+Debug test results:
+
+- 114/114 passed.
+
+Release test results:
+
+- 116/116 passed.
+
+Runtime verification:
+
+- No separate manual runtime verification was performed for this Step.
+- The acceptance criteria were verified through automated tests.
+
+Remaining issues:
+
+- No outstanding STEP24 acceptance criteria.
+- Voice-input recording segmentation and Whisper input optimization are handled separately in STEP25.
+
+Deferred work:
+
+- VAD speech-range trimming and Whisper input optimization are assigned to STEP25.
+
+Next Step preparation:
+
+- STEP25: Voice Input Segmentation Optimization and Whisper Input Quality Improvement.
+
+
+### 2026-12-05 - Push Verification
+
+Branch: `ai_driven_dev`
+
+Step/Task: STEP24-2-2
+
+Modified files:
+
+- `docs/Plan.md`
+- `tests/LocalLlmDesktop.Tests/AudioPlaybackServiceTests.cs`
+
+Build:
+
+- Release application build: Succeeded.
+
+Debug tests:
+
+- 114/114 passed.
+
+Release tests:
+
+- 116/116 passed.
+
+Runtime verification:
+
+- No separate manual runtime verification performed.
+
+Outstanding issues:
+
+- None for STEP24-2-2.
+
+Push status: Completed
+
+Commit: `50ee0838cba83e0891df1b16db067def91f4e757`
+
 ---
 
 ## 4. Plan Change History
@@ -280,11 +400,11 @@ This section should remain concise.
 
 Do not copy the entire task sequence here.
 
-Current Step: STEP24
+Current Step: STEP25
 
 Current focus: Voice streaming stability and EOF regression testing.
 
-Current Task: STEP24-2-2
+Current Task: STEP25
 
 Current status: Verification required for the revised EOF test.
 

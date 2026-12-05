@@ -3,7 +3,7 @@
 
 ## 1. Current Step
 
-**STEP24 - Voice Streaming Stability and Regression Testing**
+**STEP25 - Voice Streaming Stability and Regression Testing**
 
 Status: In Progress
 
@@ -133,7 +133,8 @@ The relevant WAV streaming tests must establish:
 6. No regression is introduced in normal playback behavior.
 
 ### STEP25：音声入力区間の最適化とWhisper入力品質改善
-計画案・未着手
+- status:current
+
 目的
 
 VADが検出した発話区間をWhisperへの入力に反映し、発話前後の不要な無音を除去する。発話中の自然な間は保持する。
