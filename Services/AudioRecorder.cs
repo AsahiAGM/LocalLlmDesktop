@@ -136,7 +136,7 @@ public class AudioRecorder : IAudioRecorder
         }
     }
 
-    public async Task<string> RecordUntilSilenceAsync(
+    public async Task<AudioRecordingResult> RecordUntilSilenceAsync(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -159,8 +159,12 @@ public class AudioRecorder : IAudioRecorder
             await silenceTask.WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            return await StopRecordingAsync(cancellationToken)
+            var outputPath = await StopRecordingAsync(cancellationToken)
                 .ConfigureAwait(false);
+
+            return new AudioRecordingResult(
+                outputPath,
+                HasSpeech: true);
         }
         catch
         {

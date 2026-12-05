@@ -54,6 +54,11 @@ public sealed class VoiceInputService : IVoiceInputService
 
                 try
                 {
+                    var recordingStopwatch = Stopwatch.StartNew();
+
+                    _logger?.LogInformation(
+                        "Audio recording started.");
+                        
                     var recordingResult = await _audioRecorder
                         .RecordUntilSilenceAsync(cancellationToken);
 
