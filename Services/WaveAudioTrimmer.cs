@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using NAudio.Wave;
+using System.Buffers.Binary;
 
 namespace LocalLlmDesktop.Services;
 
@@ -130,10 +131,20 @@ public static class WaveAudioTrimmer
             Directory.CreateDirectory(outputDirectory);
         }
 
+        var outputCreated = false;
+
         try
         {
-            using var writer = new WaveFileWriter(
+            using var outputStream = new FileStream(
                 fullOutputPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None);
+
+            outputCreated = true;
+
+            using var writer = new WaveFileWriter(
+                outputStream,
                 format);
 
             var buffer = new byte[8192];
@@ -168,9 +179,16 @@ public static class WaveAudioTrimmer
         }
         catch
         {
-            if (File.Exists(fullOutputPath))
+            if (outputCreated)
             {
-                File.Delete(fullOutputPath);
+                try
+                {
+                    File.Delete(fullOutputPath);
+                }
+                catch
+                {
+                    // Preserve the original exception.
+                }
             }
 
             throw;

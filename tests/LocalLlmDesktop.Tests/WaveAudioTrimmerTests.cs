@@ -1,6 +1,7 @@
 
 using System;
 using System.IO;
+using System.Buffers.Binary;
 using LocalLlmDesktop.Services;
 using NAudio.Wave;
 using Xunit;
@@ -113,6 +114,48 @@ public class WaveAudioTrimmerTests
         Assert.Equal(
             existingOutputBytes,
             File.ReadAllBytes(outputPath));
+
+        Assert.Equal(
+            originalInputBytes,
+            File.ReadAllBytes(inputPath));
+    }
+
+    [Fact]
+    public void Trim_deletes_partial_output_when_reading_fails()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+        var outputPath = Path.Combine(temp.Path, "output.wav");
+
+        // 実際の音声データは2秒分。
+        var inputData = CreateTestPcmData(32000);
+        CreateWaveFile(inputPath, inputData);
+
+        // WAVのdataチャンクサイズを3秒分に偽装する。
+        var inputBytes = File.ReadAllBytes(inputPath);
+        var dataChunkOffset = inputBytes.AsSpan().IndexOf("data"u8);
+
+        Assert.True(dataChunkOffset >= 0);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            inputBytes.AsSpan(dataChunkOffset + 4, 4),
+            96000);
+
+        File.WriteAllBytes(inputPath, inputBytes);
+
+        var originalInputBytes = File.ReadAllBytes(inputPath);
+
+        Assert.Throws<EndOfStreamException>(
+            () => WaveAudioTrimmer.Trim(
+                inputPath,
+                outputPath,
+                TimeSpan.FromMilliseconds(1500),
+                TimeSpan.FromMilliseconds(2500),
+                TimeSpan.FromMilliseconds(200),
+                TimeSpan.FromMilliseconds(200)));
+
+        Assert.False(File.Exists(outputPath));
 
         Assert.Equal(
             originalInputBytes,
