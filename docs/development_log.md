@@ -1249,3 +1249,37 @@ Automated tests do not replace these runtime checks.
 Push status: Completed
 
 Commit: `2d4cc868dca26e405847f69e833f8d76d938d06d`
+
+### TASK25-6 Planning Decision (2026-12-05)
+
+Status: Pending
+
+The initial-silence recording behavior identified during
+the STEP25 documentation review is assigned to a new Task,
+TASK25-6.
+
+The current implementation does not automatically complete
+the normal silence signal when speech has never been detected.
+
+The expected behavior has not yet been decided.
+
+The first activity of TASK25-6 is requirement clarification,
+not implementation.
+
+The following questions must be resolved:
+
+- Is automatic termination required when no speech is detected?
+- What should happen when the user remains silent?
+- If a timeout is required, what duration is appropriate?
+- Should the initial-silence timeout be independent of the
+  existing post-speech silence duration?
+
+No timeout duration or implementation approach is assumed
+at this stage.
+
+STEP25 remains In Progress until TASK25-6 is completed.
+
+No implementation changes were made as part of this decision.
+
+TASK25-5 remains Completed.
+

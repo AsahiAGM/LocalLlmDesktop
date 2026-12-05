@@ -679,6 +679,64 @@ in Section 6.
 
 TASK25-5 is completed.
 
+### TASK25-6 - Initial Silence Behavior Evaluation
+
+Status: Pending
+
+Objective:
+
+Evaluate the expected recording behavior when recording starts
+but no speech is detected.
+
+This Task begins with requirement clarification, not implementation.
+
+#### Initial Evaluation
+
+Determine:
+
+- Whether automatic termination is required when no speech
+  has ever been detected.
+- What the expected behavior should be if the user remains silent.
+- Whether a timeout is appropriate.
+- If a timeout is required, what duration is suitable.
+- Whether the initial-silence timeout should be independent
+  of the existing post-speech silence duration.
+
+Do not assume that the existing VAD silence duration should
+be reused for initial silence.
+
+#### Implementation Decision
+
+Implementation must not begin until the expected behavior
+and its requirements have been agreed upon.
+
+Depending on the evaluation result, possible outcomes include:
+
+- Implementing initial-silence automatic termination.
+- Retaining the current behavior without automatic termination.
+- Adopting another explicitly defined recording lifecycle.
+
+Any implementation must preserve the existing post-speech
+silence termination behavior unless a separate requirement
+justifies changing it.
+
+#### Verification
+
+After the expected behavior is decided, define appropriate
+automated tests and runtime verification.
+
+At minimum, distinguish:
+
+- Recording starts with no speech.
+- Speech begins after an initial silent period.
+- Speech is detected and subsequently followed by silence.
+- Recording is cancelled before speech is detected.
+
+TASK25-6 must not be marked Completed until the agreed
+behavior has been implemented, if necessary, and verified.
+
+
+
 ## 6. Known Separate Behavior: No-Speech Recording
 
 The current `RecordUntilSilenceAsync()` waits for
@@ -759,8 +817,14 @@ Current progress:
 - TASK25-3: Completed.
 - TASK25-4: Completed.
 - TASK25-5: Completed.
+- TASK25-6: Pending.
 
 STEP25 status: In Progress.
+
+TASK25-1 through TASK25-5 are complete.
+STEP25 completion is pending TASK25-6.
+
+---
 
 The planned implementation, automated regression testing,
 and primary runtime verification are complete.
