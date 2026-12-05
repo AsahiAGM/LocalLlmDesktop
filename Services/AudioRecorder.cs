@@ -174,30 +174,12 @@ public class AudioRecorder : IAudioRecorder
 
         try
         {
-            var hasSpeech = await WaitForSpeechStartOrTimeoutAsync(
+            return await WaitForSpeechAndStopAsync(
                 speechStartedTask,
+                silenceTask,
                 _initialSilenceTimeout,
-                cancellationToken).ConfigureAwait(false);
-
-            if (!hasSpeech)
-            {
-                var outputPath = await StopRecordingAsync(cancellationToken)
-                    .ConfigureAwait(false);
-
-                return new AudioRecordingResult(
-                    outputPath,
-                    HasSpeech: false);
-            }
-
-            await silenceTask.WaitAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            var finalizedPath = await StopRecordingAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            return new AudioRecordingResult(
-                finalizedPath,
-                HasSpeech: true);
+                cancellationToken,
+                StopRecordingAsync).ConfigureAwait(false);
         }
         catch
         {
@@ -449,6 +431,44 @@ public class AudioRecorder : IAudioRecorder
         }
     }
 
+    internal static async Task<AudioRecordingResult>
+        WaitForSpeechAndStopAsync(
+            Task speechStartedTask,
+            Task silenceTask,
+            TimeSpan initialSilenceTimeout,
+            CancellationToken cancellationToken,
+            Func<CancellationToken, Task<string>> stopRecording)
+    {
+        ArgumentNullException.ThrowIfNull(speechStartedTask);
+        ArgumentNullException.ThrowIfNull(silenceTask);
+        ArgumentNullException.ThrowIfNull(stopRecording);
+
+        var hasSpeech = await WaitForSpeechStartOrTimeoutAsync(
+            speechStartedTask,
+            initialSilenceTimeout,
+            cancellationToken).ConfigureAwait(false);
+
+        if (!hasSpeech)
+        {
+            var outputPath = await stopRecording(cancellationToken)
+                .ConfigureAwait(false);
+
+            return new AudioRecordingResult(
+                outputPath,
+                HasSpeech: false);
+        }
+
+        await silenceTask.WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var finalizedPath = await stopRecording(cancellationToken)
+            .ConfigureAwait(false);
+
+        return new AudioRecordingResult(
+            finalizedPath,
+            HasSpeech: true);
+    }
+
     private async Task ProcessAudioQueueAsync()
     {
         var reader = _audioQueue!.Reader;
@@ -481,9 +501,19 @@ public class AudioRecorder : IAudioRecorder
                 _audioQueue?.Writer.TryComplete(ex);
             }
 
-            _silenceDetected?.TrySetException(ex);
+            SignalRecordingError(ex);
             throw;
         }
+    }
+
+    private void SignalRecordingError(Exception exception)
+    {
+        if (_speechStarted?.TrySetException(exception) == true)
+        {
+            return;
+        }
+
+        _silenceDetected?.TrySetException(exception);
     }
 
     private void OnDataAvailable(
@@ -512,6 +542,7 @@ public class AudioRecorder : IAudioRecorder
 
                     _processingError = error;
                     _audioQueue.Writer.TryComplete(error);
+                    _speechStarted?.TrySetException(error);
                     _silenceDetected?.TrySetException(error);
                 }
             }
@@ -519,7 +550,7 @@ public class AudioRecorder : IAudioRecorder
             {
                 _processingError = ex;
                 _audioQueue?.Writer.TryComplete(ex);
-                _silenceDetected?.TrySetException(ex);
+                SignalRecordingError(ex);
             }
         }
     }
@@ -532,6 +563,17 @@ public class AudioRecorder : IAudioRecorder
 
         lock (_sync)
         {
+            if (!_stopRequested && error is null)
+            {
+                error = new InvalidOperationException(
+                    "Audio recording stopped unexpectedly.");
+            }
+
+            if (error is not null)
+            {
+               SignalRecordingError(error);
+            }
+
             _audioQueue?.Writer.TryComplete(_processingError);
 
             try

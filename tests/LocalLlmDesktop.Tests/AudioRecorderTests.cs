@@ -438,6 +438,140 @@ public class AudioRecorderTests
         return data;
     }
 
+    [Fact]
+    public async Task WaitForSpeechAndStopAsync_stops_recording_when_initial_silence_times_out()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var silenceDetected = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var stopCallCount = 0;
+
+        Task<string> StopRecording(CancellationToken cancellationToken)
+        {
+            stopCallCount++;
+            return Task.FromResult("silent.wav");
+        }
+
+        var result = await AudioRecorder.WaitForSpeechAndStopAsync(
+            speechStarted.Task,
+            silenceDetected.Task,
+            TimeSpan.FromMilliseconds(50),
+            CancellationToken.None,
+            StopRecording);
+
+        Assert.False(result.HasSpeech);
+        Assert.Equal("silent.wav", result.AudioFilePath);
+        Assert.Equal(1, stopCallCount);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechAndStopAsync_waits_for_silence_after_speech_starts()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var silenceDetected = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var stopCallCount = 0;
+
+        Task<string> StopRecording(CancellationToken cancellationToken)
+        {
+            stopCallCount++;
+            return Task.FromResult("speech.wav");
+        }
+
+        speechStarted.SetResult();
+
+        var waitTask = AudioRecorder.WaitForSpeechAndStopAsync(
+            speechStarted.Task,
+            silenceDetected.Task,
+            TimeSpan.FromMilliseconds(50),
+            CancellationToken.None,
+            StopRecording);
+
+        await Task.Delay(100);
+
+        Assert.False(waitTask.IsCompleted);
+        Assert.Equal(0, stopCallCount);
+
+        silenceDetected.SetResult();
+
+        var result = await waitTask;
+
+        Assert.True(result.HasSpeech);
+        Assert.Equal("speech.wav", result.AudioFilePath);
+        Assert.Equal(1, stopCallCount);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechAndStopAsync_propagates_cancellation_before_speech_starts()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var silenceDetected = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        var stopCallCount = 0;
+
+        Task<string> StopRecording(CancellationToken cancellationToken)
+        {
+            stopCallCount++;
+            return Task.FromResult("unexpected.wav");
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AudioRecorder.WaitForSpeechAndStopAsync(
+                speechStarted.Task,
+                silenceDetected.Task,
+                TimeSpan.FromSeconds(10),
+                cancellationTokenSource.Token,
+                StopRecording));
+
+        Assert.Equal(0, stopCallCount);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechAndStopAsync_propagates_speech_start_error()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var silenceDetected = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var expectedException = new InvalidOperationException(
+            "VAD processing failed.");
+
+        speechStarted.SetException(expectedException);
+
+        var stopCallCount = 0;
+
+        Task<string> StopRecording(CancellationToken cancellationToken)
+        {
+            stopCallCount++;
+            return Task.FromResult("unexpected.wav");
+        }
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AudioRecorder.WaitForSpeechAndStopAsync(
+                speechStarted.Task,
+                silenceDetected.Task,
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None,
+                StopRecording));
+
+        Assert.Same(expectedException, exception);
+        Assert.Equal(0, stopCallCount);
+    }
+
     private static void CreateWaveFile(
         string path,
         byte[] audioData,
