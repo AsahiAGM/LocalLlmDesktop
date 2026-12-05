@@ -10,6 +10,6 @@ public interface IAudioRecorder
     Task<string> StopRecordingAsync(
         CancellationToken cancellationToken);
 
-    Task<string> RecordUntilSilenceAsync(
+    Task<AudioRecordingResult> RecordUntilSilenceAsync(
         CancellationToken cancellationToken);
 }

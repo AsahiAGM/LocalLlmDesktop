@@ -54,19 +54,24 @@ public sealed class VoiceInputService : IVoiceInputService
 
                 try
                 {
-                    var recordingStopwatch = Stopwatch.StartNew();
-
-                    _logger?.LogInformation(
-                        "Audio recording started.");
-
-                    audioFilePath = await _audioRecorder
+                    var recordingResult = await _audioRecorder
                         .RecordUntilSilenceAsync(cancellationToken);
+
+                    audioFilePath = recordingResult.AudioFilePath;
 
                     recordingStopwatch.Stop();
 
                     _logger?.LogInformation(
                         "Audio recording completed. ElapsedMs: {ElapsedMilliseconds}",
                         recordingStopwatch.ElapsedMilliseconds);
+
+                    if (!recordingResult.HasSpeech)
+                    {
+                        _logger?.LogInformation(
+                            "No speech detected. Skipping transcription.");
+
+                        continue;
+                    }
 
                     var transcription = await _whisperService
                         .TranscribeAsync(
