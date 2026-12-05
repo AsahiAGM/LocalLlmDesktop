@@ -9,25 +9,28 @@ Status: In Progress
 
 ### Objective
 
-Improve the reliability of the voice-output streaming workflow and establish regression tests for normal completion, end-of-stream handling, and resource lifecycle behavior.
+Improve voice-input segmentation by applying VAD-detected speech boundaries
+to the audio file passed to Whisper.
 
-The objective is not to redesign the entire voice subsystem.
+Remove unnecessary silence before and after speech while preserving natural
+pauses within a speech segment.
 
-The priority is to verify and stabilize the existing streaming implementation while preserving its established responsibilities and interfaces.
+The objective is to improve Whisper input quality without redesigning the
+existing voice-input architecture.
 
 ## 2. Scope
 
 The current Step focuses on:
 
-- WAV streaming behavior.
-- WAV chunk parsing.
-- End-of-stream handling.
-- Normal playback completion.
-- Stream and response resource disposal.
-- Asynchronous task completion.
-- Regression tests for streaming edge cases.
-
-The implementation must remain consistent with the architecture defined in `Architecture.md`.
+- VAD speech boundary tracking.
+- Recording completion and finalization.
+- WAV audio trimming.
+- Speech range and padding calculations.
+- Temporary file ownership and cleanup.
+- Whisper input file handling.
+- Cancellation and exception safety.
+- Regression tests for audio segmentation.
+- Runtime verification of recognition quality.
 
 ## 3. Development Principles
 

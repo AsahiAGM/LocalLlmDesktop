@@ -227,6 +227,34 @@ Push status: Completed
 
 Commit: `50ee0838cba83e0891df1b16db067def91f4e757`
 
+#### 2026-12-05 - Documentation Update
+
+Branch: `ai_driven_dev`
+
+Step/Task: STEP25 preparation
+
+Modified files:
+
+- `docs/Plan.md`
+- `docs/development_log.md`
+
+Build: Not applicable.
+
+Debug tests: Not executed.
+
+Release tests: Not executed.
+
+Runtime verification: Not applicable.
+
+Outstanding issues:
+
+- Plan.md contains outdated STEP24 objective and task sequence.
+- Current State requires correction.
+
+Push status: Completed
+
+Commit: `4e3a1a29b16e473ebfaa840c5487e3a7e637226b`
+
 ---
 
 ## 4. Plan Change History
@@ -402,11 +430,11 @@ Do not copy the entire task sequence here.
 
 Current Step: STEP25
 
-Current focus: Voice streaming stability and EOF regression testing.
+Current focus: VAD speech-range trimming and Whisper input optimization.
 
-Current Task: STEP25
+Current Task: TASK25-1
 
-Current status: Verification required for the revised EOF test.
+Current status: Source review completed; existing-output protection regression test pending.
 
 Refer to `Plan.md` for the active task sequence.
 

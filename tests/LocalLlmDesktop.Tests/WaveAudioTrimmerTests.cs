@@ -81,6 +81,44 @@ public class WaveAudioTrimmerTests
         Assert.Equal(inputData, actualData);
     }
 
+    [Fact]
+    public void Trim_does_not_overwrite_existing_output_file()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+        var outputPath = Path.Combine(temp.Path, "output.wav");
+
+        var inputData = CreateTestPcmData(32000);
+        CreateWaveFile(inputPath, inputData);
+
+        var originalInputBytes = File.ReadAllBytes(inputPath);
+
+        var existingOutputBytes = new byte[]
+        {
+            0x4C, 0x4C, 0x44, 0x54, 0x45, 0x53, 0x54
+        };
+
+        File.WriteAllBytes(outputPath, existingOutputBytes);
+
+        Assert.Throws<IOException>(
+            () => WaveAudioTrimmer.Trim(
+                inputPath,
+                outputPath,
+                TimeSpan.FromMilliseconds(500),
+                TimeSpan.FromMilliseconds(1500),
+                TimeSpan.FromMilliseconds(200),
+                TimeSpan.FromMilliseconds(200)));
+
+        Assert.Equal(
+            existingOutputBytes,
+            File.ReadAllBytes(outputPath));
+
+        Assert.Equal(
+            originalInputBytes,
+            File.ReadAllBytes(inputPath));
+    }
+
     [Theory]
     [InlineData(500, 500, 0, 0)]
     [InlineData(1000, 500, 0, 0)]
