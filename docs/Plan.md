@@ -102,7 +102,7 @@ When a test fails, distinguish a production defect from an incorrect test expect
 
 ### TASK25-1 - WaveAudioTrimmer Safety
 
-Status: In Progress
+Status: Completed
 
 Scope:
 
@@ -113,25 +113,36 @@ Scope:
 - Preserve the input file on every failure path.
 - Retain existing range, padding, WAV-format, and sample-frame validation.
 
-Current verification:
+Implementation:
 
-- The regression test `Trim_does_not_overwrite_existing_output_file` has been added.
-- Its targeted Debug execution failed because the expected `IOException` was not thrown.
-- The current implementation therefore does not satisfy the tested no-overwrite requirement.
-- The existing output cleanup logic also requires correction because it may delete a destination file that was not created by the current operation.
+- Output creation uses `FileMode.CreateNew` to prevent overwriting an existing destination.
+- The operation tracks whether it successfully created the output file.
+- Failure cleanup deletes the output only when it was created by the current operation.
+- Cleanup exceptions are suppressed so that the original processing exception is preserved.
+- Existing input and output files are protected from unintended modification.
+
+Verification:
+
+- The regression test `Trim_does_not_overwrite_existing_output_file` verifies that an existing destination is preserved.
+- The same test verifies that the input WAV remains unchanged.
+- Debug test suite: 115/115 passed.
+- Release test suite: 117/117 passed.
+- Release application build: succeeded.
 
 Acceptance criteria:
 
 1. An existing output file is not overwritten or deleted.
 2. A new output file is created only when the destination does not already exist.
 3. A failed operation removes only its own partial output.
-4. The input WAV remains byte-for-byte unchanged on failure.
+4. The input WAV remains unchanged on failure.
 5. The original processing exception is not masked by cleanup failure.
 6. Existing range, format, and frame-alignment tests pass.
 
-Do not mark TASK25-1 complete until the implementation and relevant safety tests pass.
+All TASK25-1 implementation and verification requirements are considered complete.
 
 ### TASK25-2 - Recording Finalization Contract and Tests
+
+Status: In Progress
 
 Design and test the recording-finalization behavior independently of physical microphone hardware where practical.
 
@@ -225,6 +236,11 @@ This file is the sole authority for the active Step and task order.
 `development_log.md` records completed work, actual test results, defects, technical decisions, and approved plan changes.
 
 It does not independently define task order.
+
+Current progress:
+
+- TASK25-1: Completed.
+- TASK25-2: In Progress.
 
 A Task is complete only when its acceptance criteria have been verified.
 

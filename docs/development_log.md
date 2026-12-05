@@ -426,13 +426,15 @@ Current Step: STEP25
 
 Current focus: VAD speech-range trimming and Whisper input optimization.
 
-Current Task: TASK25-1
+Current Task: TASK25-2
 
 Current status:
 
-- The existing-output protection regression test has been added.
-- Its targeted Debug execution failed because the expected `IOException` was not thrown.
-- Production correction and subsequent verification are pending.
+- TASK25-1 WaveAudioTrimmer Safety: Completed.
+- Debug test suite: 115/115 passed.
+- Release test suite: 117/117 passed.
+- Release application build: succeeded.
+- TASK25-2 Recording Finalization Contract and Tests: In Progress.
 
 The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
 
@@ -567,4 +569,99 @@ the subsequent completion records:
 STEP24 has no outstanding acceptance criteria.
 
 The historical entries above are intentionally preserved.
+
+---
+
+### 2026-12-05 - STEP25 TASK25-1 Completion and Verification
+
+Branch: `ai_driven_dev`
+
+Step/Task: STEP25 / TASK25-1
+
+Status: Completed
+
+#### Implementation Changes
+
+Modified files:
+
+- `Services/WaveAudioTrimmer.cs`
+- `tests/LocalLlmDesktop.Tests/WaveAudioTrimmerTests.cs`
+
+`WaveAudioTrimmer.Trim()` was corrected to establish safe output-file creation and cleanup behavior.
+
+Implementation details:
+
+- Replaced path-based output creation with a `FileStream` using `FileMode.CreateNew`.
+- Existing destination files are protected from overwriting.
+- Added output ownership tracking through the `outputCreated` flag.
+- Failure cleanup deletes the output only if the current operation successfully created it.
+- Cleanup exceptions are suppressed to preserve the original processing exception.
+- Input WAV data remains unchanged by the trimming operation.
+
+#### Regression Test
+
+Added:
+
+`Trim_does_not_overwrite_existing_output_file`
+
+The test verifies:
+
+1. An existing destination causes an `IOException`.
+2. The existing destination contents remain unchanged.
+3. The original input WAV contents remain unchanged.
+
+The regression test passed as part of the successful test suite execution.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+Debug test suite:
+
+- 115/115 passed.
+- 0 failed.
+
+Release test suite:
+
+- 117/117 passed.
+- 0 failed.
+
+Release application build:
+
+- Succeeded.
+
+These results were reported by the developer after executing `testbuildlld`.
+
+#### Acceptance Criteria
+
+1. Existing output files are not overwritten or deleted.
+2. Output creation uses exclusive create-new semantics.
+3. Failure cleanup is restricted to output files created by the current operation.
+4. Input WAV data is preserved.
+5. Cleanup exceptions do not replace the original processing exception.
+6. Existing range, padding, WAV-format, and sample-frame validation tests pass.
+
+TASK25-1 is considered completed.
+
+#### Historical Correction
+
+The earlier TASK25-1 investigation recorded that the existing-output protection test failed because the expected `IOException` was not observed.
+
+That failure described the implementation before the production correction.
+
+The implementation was subsequently corrected, and the regression test passed as part of the successful Debug and Release test suites.
+
+The original failure record is intentionally preserved as historical information.
+
+#### Remaining Work
+
+The following concerns belong to subsequent tasks:
+
+- Recording finalization contract.
+- Handling recordings without detected speech.
+- Integration of speech-range trimming into `AudioRecorder`.
+- Whisper input and temporary-file ownership verification.
+- Runtime recognition-quality comparison.
+
+These are not outstanding TASK25-1 acceptance criteria.
 
