@@ -356,6 +356,7 @@ Relevant components:
 - `SpeechActivityTracker`
 - `WaveAudioTrimmer`
 
+
 #### AudioRecorder
 
 `AudioRecorder` is responsible for microphone recording and VAD processing.
@@ -368,23 +369,30 @@ Its responsibilities include:
 - Queue captured PCM data for asynchronous VAD processing.
 - Detect speech activity and speech termination.
 - Coordinate recording shutdown and VAD queue completion.
-- Return the finalized recording file.
-- Provide an internal recording-finalization helper that applies detected speech boundaries to a WAV file.
-- Preserve the original recording when no speech boundaries are available.
-- Preserve the original recording when trimming fails.
-- Transfer the finalized file path to the caller after successful finalization.
-
-`AudioRecorder.FinalizeRecordingFile()` defines the recording-finalization contract.
-
-When both speech boundaries are available, it invokes `WaveAudioTrimmer` with 200 ms leading and trailing padding. The original recording is deleted on a best-effort basis only after trimming succeeds.
-
-When both boundaries are unavailable, the original recording path is returned unchanged. An incomplete boundary pair is rejected.
-
-This helper is currently not invoked by `StopRecordingAsync()`. Integration into the active recording workflow is pending.
+- Obtain the final speech boundaries after VAD processing completes.
+- Finalize the recording using the detected speech boundaries.
+- Return the finalized recording file to the caller.
 
 The VAD processing queue uses a bounded `Channel<byte[]>` with a single reader.
 
-`AudioRecorder.StopRecordingAsync()` waits for recording finalization and the VAD processing task before completing successfully.
+`AudioRecorder.StopRecordingAsync()` waits for recording shutdown and the VAD processing task before accessing the detected speech boundaries.
+
+It then invokes `FinalizeRecordingFile()`.
+
+`FinalizeRecordingFile()` defines the recording-finalization contract:
+
+- When both speech boundaries are available, it invokes `WaveAudioTrimmer` with 200 ms leading and trailing padding.
+- The original recording is deleted on a best-effort basis only after trimming succeeds.
+- When both boundaries are unavailable, the original recording path is returned unchanged.
+- An incomplete boundary pair is rejected.
+- When trimming fails, the exception is propagated.
+
+When finalization fails, `StopRecordingAsync()` attempts to delete the original recording because it will not be returned to the caller.
+
+If cancellation is detected after finalization, the finalized file is also deleted on a best-effort basis.
+
+The returned file is treated as a temporary file owned by the caller. In the current workflow, `VoiceInputService` is responsible for deleting it after transcription processing.
+
 
 #### SpeechEndDetector
 
@@ -424,21 +432,33 @@ Supported input format:
 
 The utility supports leading and trailing padding and clamps the selected range to the available audio boundaries.
 
-Important implementation state:
 
-`WaveAudioTrimmer` is invoked by the internal `AudioRecorder.FinalizeRecordingFile()` helper.
+#### WaveAudioTrimmer
 
-However, `FinalizeRecordingFile()` has not yet been integrated into the active recording workflow.
+`WaveAudioTrimmer` is a WAV-processing utility used by `AudioRecorder.FinalizeRecordingFile()`.
 
-The current implementation of `AudioRecorder.StopRecordingAsync()` still returns the original finalized recording file. It does not yet apply the detected speech boundaries.
+Its responsibilities include:
 
-Therefore, speech-range trimming is not yet part of the active Whisper input workflow.
+- Validate input and output paths.
+- Validate the speech range and padding.
+- Validate the input WAV format.
+- Calculate the audio range to retain.
+- Align the selected range to complete PCM sample frames.
+- Copy the selected audio data into a new WAV file.
 
-`WaveAudioTrimmer` has not yet been integrated into `AudioRecorder`.
+Supported input format:
 
-The current implementation of `AudioRecorder.StopRecordingAsync()` returns the original finalized recording file. It does not apply the detected speech boundaries to that file.
+- PCM
+- 16 kHz
+- 16-bit
+- Mono
 
-Therefore, speech-range trimming is not yet part of the active Whisper input workflow.
+The utility supports leading and trailing padding and clamps the selected range to the available audio boundaries.
+
+The active recording workflow now invokes `WaveAudioTrimmer` through `AudioRecorder.FinalizeRecordingFile()`.
+
+The returned WAV file is passed to `VoiceInputService`, which supplies it to Whisper.
+
 
 #### VoiceInputService
 
@@ -456,25 +476,30 @@ The current implementation deletes the returned audio file in its `finally` bloc
 
 Consequently, the returned recording file is currently treated as a temporary file whose cleanup is owned by `VoiceInputService`.
 
+
 #### Current Audio Input Flow
 
 The current implementation follows this sequence:
 
-1. `VoiceInputService` requests recording from `AudioRecorder`.
+1. `VoiceInputService` requests recording through `AudioRecorder`.
 2. `AudioRecorder` captures microphone input.
 3. Captured PCM data is written to the original WAV file.
 4. PCM data is queued for asynchronous VAD processing.
-5. `SpeechEndDetector` detects speech activity and termination.
-6. `AudioRecorder` stops recording and waits for VAD processing to complete.
-7. `AudioRecorder` returns the original finalized WAV file.
-8. `VoiceInputService` passes the file to `WhisperService`.
-9. `VoiceInputService` attempts to delete the temporary file.
+5. `SpeechEndDetector` detects speech activity and tracks speech boundaries.
+6. `AudioRecorder` stops recording and waits for the recording-stopped event.
+7. `AudioRecorder` waits for the VAD processing task to complete.
+8. `AudioRecorder` obtains the final speech boundaries.
+9. `AudioRecorder.FinalizeRecordingFile()` finalizes the recording.
+10. When speech boundaries are available, `WaveAudioTrimmer` creates the trimmed WAV file.
+11. When speech boundaries are unavailable, the original WAV file is returned.
+12. `AudioRecorder.StopRecordingAsync()` returns the finalized file path.
+13. `VoiceInputService` passes the file to `WhisperService`.
+14. `VoiceInputService` attempts to delete the temporary file in its `finally` block.
 
-Speech boundaries are detected but are not yet applied to the WAV file.
+The integrated trimming workflow has been implemented.
 
-The voice-input workflow is coordinated by `MainViewModel`.
+Dedicated regression tests for the integrated recording workflow are still pending.
 
-The application currently creates the voice-input service only on Windows and when voice-service initialization succeeds.
 
 
 ### 6.5 Speech Synthesis

@@ -420,7 +420,6 @@ Next Step preparation:
 
 ---
 
-
 ## 9. Current State
 
 Current Step: STEP25
@@ -433,6 +432,7 @@ Current status:
 
 - TASK25-1 WaveAudioTrimmer Safety: Completed.
 - TASK25-2 Recording Finalization Contract and Tests: Completed.
+- TASK25-3 Integrate Trimming into AudioRecorder: Implementation present, dedicated integration tests pending.
 - TASK25-1 Debug test suite: 115/115 passed.
 - TASK25-1 Release test suite: 117/117 passed.
 - TASK25-1 Release application build: succeeded.
@@ -440,11 +440,14 @@ Current status:
 - TASK25-2 Release test suite: 121/121 passed.
 - TASK25-2 Debug application build: succeeded.
 - TASK25-2 Release application build: succeeded.
-- TASK25-3 Integrate Trimming into AudioRecorder: In Progress.
+- TASK25-3 Debug test suite: 119/119 passed.
+- TASK25-3 Release test suite: 121/121 passed.
+- TASK25-3 Debug application build: succeeded.
+- TASK25-3 Release application build: succeeded.
+
+The TASK25-3 test results are successful, but the test source file is unchanged from TASK25-2. Dedicated integration regression tests remain outstanding.
 
 The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
-
-
 
 ---
 
@@ -773,3 +776,98 @@ Runtime verification:
 Push status: Completed
 
 Commit: `535478d67589f8111a0a9a68619e765a7d0bb0e2`
+
+
+---
+
+### 2026-12-05 - STEP25 TASK25-3 Recording Integration
+
+Branch: `ai_driven_dev`
+
+Commit: `482938c86f723c18b9fd17a1484dbda689b01bd5`
+
+Step/Task: STEP25 / TASK25-3
+
+Status: Implementation present, dedicated integration tests pending.
+
+#### Objective
+
+Integrate the speech-range finalization helper into the active audio-recording workflow.
+
+#### Modified Files
+
+- `Services/AudioRecorder.cs`
+
+#### Implementation Changes
+
+Updated `AudioRecorder.StopRecordingAsync()`:
+
+- Capture the `SpeechEndDetector` reference before stopping the recording.
+- Wait for the recording-stopped event.
+- Wait for the asynchronous VAD processing task to complete.
+- Check recording and processing errors.
+- Check cancellation before finalization.
+- Generate a unique output path for the trimmed WAV file.
+- Invoke `FinalizeRecordingFile()` with the detected speech boundaries.
+- Return the finalized recording path.
+- Attempt to delete the original recording if finalization fails.
+- Attempt to delete the finalized file if cancellation is detected after finalization.
+
+The active recording workflow now invokes the finalization helper.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+Debug:
+
+- Application build: succeeded.
+- Test suite: 119/119 passed.
+- Failed: 0.
+- Skipped: 0.
+
+Release:
+
+- Application build: succeeded.
+- Test suite: 121/121 passed.
+- Failed: 0.
+- Skipped: 0.
+
+These results were reported by the developer after executing `testbuildlld`.
+
+#### Test Coverage Review
+
+The following repository state was confirmed:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs` has the same blob SHA as the TASK25-2 commit.
+- The test file still contains only the four TASK25-2 finalization-helper tests.
+- No dedicated tests for the new `StopRecordingAsync()` integration were included in this commit.
+- The Debug and Release test counts remain unchanged from TASK25-2.
+
+Therefore, the successful test-suite results do not establish that the new integration paths have dedicated regression coverage.
+
+#### Remaining Verification
+
+- Verify that speech boundaries are read only after VAD processing completes.
+- Verify that the trimmed file is returned when speech is detected.
+- Verify that the original file is returned when no speech boundaries are available.
+- Verify cleanup when trimming fails.
+- Verify cleanup when cancellation occurs after finalization.
+- Verify recording and VAD processing error paths.
+- Verify that the returned file remains available until Whisper completes transcription.
+
+#### Assessment
+
+The implementation integration is present in the inspected source code.
+
+However, TASK25-3 acceptance criteria requiring dedicated integration regression tests have not yet been satisfied.
+
+TASK25-3 remains In Progress.
+
+#### Runtime Verification
+
+No separate microphone or Whisper runtime verification was performed for this Task.
+
+Push status: Completed
+
+Commit: `482938c86f723c18b9fd17a1484dbda689b01bd5`
