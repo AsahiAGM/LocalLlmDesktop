@@ -257,6 +257,146 @@ Commit: `4e3a1a29b16e473ebfaa840c5487e3a7e637226b`
 
 ---
 
+### TASK25-5 - Runtime Verification (2026-12-05)
+
+Status: Completed
+
+Objective:
+
+Verify the integrated microphone recording, VAD segmentation,
+WAV trimming, and Whisper transcription workflow using actual
+hardware and the CUDA runtime.
+
+Environment:
+
+- OS: Windows
+- GPU: NVIDIA GeForce RTX 4070 12GB
+- Audio input: ELECOM HS-HP20(BK) USB headset
+- Whisper.net: 1.9.1
+- Model: ggml-tiny.bin
+- Runtime: CUDA
+- Audio format: PCM, 16 kHz, 16-bit, mono
+- Language: Japanese (ja)
+
+Diagnostic tooling:
+
+- Used `tools/WhisperRuntimeProbe`.
+- Inspected WAV metadata and file sizes.
+- Executed Whisper transcription on original and trimmed WAV files.
+- Saved transcription output as UTF-8 text files.
+- Diagnostic WAV files were stored in `audio-diagnostics/`.
+- `audio-diagnostics/` is excluded from Git tracking by `.gitignore`.
+
+Runtime observations:
+
+1. Short utterance
+
+   - Before: 144,302 bytes / 4.508 seconds.
+   - After: 75,564 bytes / 2.360 seconds.
+   - Duration reduction: 2.148 seconds.
+   - Audio playback confirmed that the spoken portion remained.
+   - Whisper recognition differed from the actual utterance.
+
+2. Long utterance with a short pause
+
+   - Before: 400,302 bytes / 12.508 seconds.
+   - After: 272,684 bytes / 8.520 seconds.
+   - Duration reduction: 3.988 seconds.
+   - Two utterances were recorded in the same file.
+   - The short pause did not terminate recording.
+   - Both parts were represented in the post-trimming transcription.
+
+3. Speech immediately after recording startup
+
+   - Before: 208,302 bytes / 6.508 seconds.
+   - After: 152,684 bytes / 4.770 seconds.
+   - Duration reduction: 1.738 seconds.
+   - WAV generation and Whisper transcription succeeded.
+   - Sample-level preservation of the exact beginning boundary
+     was not established.
+
+4. Automatic termination after speech
+
+   - Recording automatically terminated after silence following
+     the final utterance.
+   - This was verified under the tested hardware and environment.
+
+Whisper recognition assessment:
+
+- Transcription executed successfully for the tested recordings.
+- Recognition errors were observed both before and after trimming.
+- Recognition results changed between original and trimmed audio.
+- The results do not establish that trimming improved or degraded
+  recognition accuracy.
+- No different Whisper model sizes were compared.
+
+Implementation decision:
+
+- No VAD threshold changes were made.
+- No silence-duration changes were made.
+- The existing 200 ms leading and trailing padding was retained.
+- No production implementation changes were made as a result
+  of this Runtime Verification.
+
+Verification history:
+
+Before Runtime Verification, the developer reported:
+
+- Debug test suite: 131/131 passed.
+- Release test suite: 133/133 passed.
+- Release application build: succeeded.
+
+These results predate TASK25-5 Runtime Verification.
+The test suites were not rerun as part of TASK25-5.
+
+Limitations:
+
+- Silence-only recording startup was not tested.
+- No substantial environmental-noise test was performed.
+- Long-duration recording stability was not tested.
+- Different microphones and input levels were not tested.
+- Whisper recognition accuracy was not quantitatively evaluated.
+- Complete sample-level preservation of every recording boundary
+  was not established.
+
+The source-level behavior when speech is never detected remains
+unresolved and is recorded separately in `Plan.md`.
+
+TASK25-5 acceptance criteria for the planned Runtime Verification
+were satisfied.
+
+### STEP25 Completion Review (2026-12-05)
+
+The implementation and automated regression-test Tasks
+(TASK25-1 through TASK25-4) are complete.
+
+TASK25-5 completed the planned physical microphone and
+Whisper runtime verification.
+
+The following were confirmed:
+
+- Actual microphone recording.
+- Speech-range trimming.
+- Preservation of a short pause between utterances.
+- Recording immediately after startup.
+- Automatic recording termination after detected speech
+  followed by silence.
+- Whisper CUDA transcription of the resulting WAV files.
+
+However, the no-speech recording termination behavior remains
+unresolved.
+
+Source inspection confirms that the current implementation
+does not complete the normal silence signal when speech has
+never been detected.
+
+A silence-only runtime test has not been performed.
+
+Therefore, STEP25 is not marked Completed at this point.
+
+No implementation change or next-Step plan change was made
+as part of this review.
+
 ## 4. Plan Change History
 
 This section records changes to the active plan.

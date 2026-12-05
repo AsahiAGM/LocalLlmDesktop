@@ -7,6 +7,11 @@
 
 Status: In Progress
 
+TASK25-1 through TASK25-5 are completed.
+
+STEP25 completion is pending the disposition of the
+no-speech recording termination behavior described in Section 6.
+
 ### Objective
 
 Apply VAD-detected speech boundaries to the WAV file passed to Whisper.
@@ -36,9 +41,32 @@ The following points have been confirmed from the current source code and regres
 - Empty transcription results are handled without invoking the transcription callback.
 - Regression tests verify temporary-file cleanup ownership and deletion behavior.
 
-TASK25-1 through TASK25-4 have completed their implementation and automated regression-test requirements.
+TASK25-1 through TASK25-4 have completed their implementation
+and automated regression-test requirements.
 
-Physical microphone integration and runtime recognition-quality verification remain assigned to TASK25-5.
+TASK25-5 has completed the planned physical microphone and
+Whisper runtime verification.
+
+Runtime verification confirmed:
+
+- Physical microphone recording.
+- VAD-based automatic recording termination after detected speech.
+- WAV trimming using the detected speech boundaries.
+- Preservation of short pauses between speech segments.
+- Recording immediately after recording startup.
+- Japanese transcription through the Whisper CUDA runtime.
+
+The recordings became shorter after trimming.
+
+However, the runtime results do not establish that transcription
+accuracy improved. Whisper recognition errors were observed
+both before and after trimming.
+
+The behavior when recording starts and no speech is ever detected
+remains unresolved. See Section 6.
+
+These statements distinguish source-level behavior, automated
+test coverage, and actual runtime observations.
 
 These statements describe the inspected implementation and verified automated test coverage, not the intended final behavior.
 
@@ -407,27 +435,288 @@ Physical microphone integration and runtime recognition-quality verification rem
 
 ### TASK25-5 - Runtime Verification
 
-Compare recognition behavior using representative recordings:
+### TASK25-5 - Runtime Verification
 
-- Short utterances.
-- Long utterances.
-- Natural pauses within an utterance.
-- Speech beginning close to recording start.
-- Whisper recognition results before and after trimming.
+Status: Completed
 
-Record actual observations.
+Objective:
 
-Do not infer recognition improvements from file-size reduction alone.
+Verify the integrated microphone recording, VAD segmentation,
+WAV trimming, and Whisper transcription workflow using actual
+hardware and the Whisper CUDA runtime.
 
-## 6. Known Separate Behavior to Evaluate
+The purpose was to verify runtime behavior, not to tune VAD
+parameters or optimize recognition accuracy.
 
-The current `RecordUntilSilenceAsync()` waits for `_silenceDetected`, which is completed when the VAD-based speech-end condition is detected.
+#### Verification Environment
 
-If VAD never detects speech, the normal silence-completion signal may never be produced.
+- OS: Windows
+- GPU: NVIDIA GeForce RTX 4070 12GB
+- Audio input: ELECOM HS-HP20(BK) USB headset
+- STT: Whisper.net 1.9.1
+- Model: ggml-tiny.bin
+- Runtime: CUDA
+- Audio format: PCM, 16 kHz, 16-bit, mono
+- Language: Japanese (ja)
 
-This is distinct from trimming a detected speech range.
+The diagnostic program `tools/WhisperRuntimeProbe` was used
+to inspect WAV metadata and execute Whisper transcription.
 
-Evaluate whether this behavior needs correction within STEP25, but do not silently mix an unrelated recording-timeout redesign into TASK25-1.
+The probe reports:
+
+- File size.
+- Audio duration.
+- Sample rate.
+- Channel count.
+- Bit depth.
+- Audio encoding.
+- Whisper runtime information.
+- Transcription output.
+- Transcription processing time.
+
+Transcription results are also saved as UTF-8 text files
+beside the corresponding WAV files.
+
+#### Runtime Verification Results
+
+##### 1. Short Utterance
+
+Actual speech:
+
+「ウィスパー認識のテスト中です」
+
+Before trimming:
+
+- File size: 144,302 bytes
+- Duration: approximately 4.508 seconds
+- Transcription: 「リスパーにしきのテスト中です」
+
+After trimming:
+
+- File size: 75,564 bytes
+- Duration: approximately 2.360 seconds
+- Transcription: 「リスパーに仕事を出す。」
+
+Observed:
+
+- Audio playback confirmed that the spoken portion remained
+  after trimming.
+- Duration was reduced by approximately 2.148 seconds.
+- Whisper transcription did not match the actual utterance.
+
+Assessment:
+
+Recording and trimming worked for this short utterance.
+Recognition accuracy must be evaluated separately from
+the trimming result.
+
+##### 2. Long Utterance with a Short Pause
+
+The recording contained a long utterance followed by a second
+utterance after a short pause.
+
+Observed:
+
+- Both utterances were recorded in the same WAV file.
+- The short pause did not terminate recording.
+- Both parts were represented in the transcription results.
+
+Before trimming:
+
+- File size: 400,302 bytes
+- Duration: approximately 12.508 seconds
+- Transcription:
+  「音声を録音し、トリミング処理を程康してからテキスト変換するテストを実施しています。現在は長分によるテスト中です。」
+
+After trimming:
+
+- File size: 272,684 bytes
+- Duration: approximately 8.520 seconds
+- Transcription:
+  「音声を録音し、取り名具処理を踊ってから、テキスト変換するテストを実施しています。現在は超分によるテスト中です。」
+
+Observed duration reduction:
+
+Approximately 3.988 seconds.
+
+Assessment:
+
+The recording workflow preserved the short pause between
+the two utterances without terminating recording.
+
+Whisper recognized content corresponding to both utterances
+after trimming.
+
+The transcription results alone do not prove complete acoustic
+preservation. Playback verification remains the stronger
+method for confirming the retained audio boundaries.
+
+##### 3. Speech Immediately After Recording Starts
+
+Actual speech:
+
+「録音開始直後から録音開始したらどうなるかというテストをしています」
+
+Speech was started without an intentional waiting period
+after recording was initiated.
+
+Before trimming:
+
+- File size: 208,302 bytes
+- Duration: approximately 6.508 seconds
+- Transcription:
+  「僕を解釈直後から6分解釈したらどうなるかというデストをしています」
+
+After trimming:
+
+- File size: 152,684 bytes
+- Duration: approximately 4.770 seconds
+- Transcription:
+  「クオン開始直後から6オン開始したらどこなるかというデストをしています」
+
+Observed duration reduction:
+
+Approximately 1.738 seconds.
+
+Assessment:
+
+A WAV file was generated and Whisper transcription completed
+for speech started immediately after recording began.
+
+The transcription contained content corresponding to the
+beginning and end of the utterance.
+
+However, transcription output alone does not prove that no
+audio samples were lost at the beginning of the recording.
+
+##### 4. Automatic Recording Termination After Speech
+
+Observed:
+
+After the final utterance ended, recording automatically
+terminated after a period of silence.
+
+Assessment:
+
+VAD-based silence detection and automatic recording termination
+worked under the tested microphone and environment conditions.
+
+This observation does not establish reliability under arbitrary
+noise conditions or speech patterns.
+
+#### Whisper Recognition Assessment
+
+Whisper transcription executed successfully for the tested
+recordings.
+
+However:
+
+- Recognition errors occurred before trimming.
+- Recognition errors also occurred after trimming.
+- Transcription results changed between the original and
+  trimmed recordings.
+
+The results do not establish that trimming improved or degraded
+recognition accuracy.
+
+The following are separate evaluation areas:
+
+1. Whether recording, VAD, and trimming preserve the intended
+   speech audio.
+2. How accurately Whisper transcribes the retained audio.
+
+Only the first area was the primary objective of this Task.
+
+No comparison of different Whisper model sizes was performed.
+
+#### Implementation Decision
+
+No VAD threshold, silence duration, or trimming padding changes
+were justified by the observed results.
+
+The existing 200 ms leading and trailing padding was retained.
+
+No implementation changes were made as a result of this
+Runtime Verification.
+
+Recognition accuracy optimization remains outside the scope
+of this Task.
+
+#### Verification Boundary
+
+The following were not verified:
+
+- Automatic termination when recording starts with silence
+  and speech is never detected.
+- VAD behavior under substantial environmental noise.
+- Stability during long-duration recording.
+- Behavior with different microphones and input levels.
+- Quantitative Whisper recognition accuracy.
+- Complete sample-level preservation of every recording boundary.
+
+The no-speech termination behavior is tracked separately
+in Section 6.
+
+#### Acceptance Criteria
+
+1. Actual microphone recording works: Verified.
+2. Short utterances can be recorded and trimmed: Verified.
+3. Long utterances can be recorded and trimmed: Verified.
+4. Short pauses between utterances do not prematurely terminate
+   recording: Verified.
+5. Speech immediately after recording startup produces a WAV
+   file and transcription: Verified.
+6. Speech-end silence detection terminates recording under
+   the tested conditions: Verified.
+7. Trimmed WAV files can be passed to Whisper CUDA Runtime:
+   Verified.
+8. Original and trimmed WAV metadata and transcription results
+   can be inspected: Verified.
+9. Recognition errors are evaluated separately from trimming:
+   Verified.
+10. No unsupported VAD or padding changes are introduced:
+    Verified.
+
+TASK25-5 is completed.
+
+## 6. Known Separate Behavior: No-Speech Recording
+
+The current `RecordUntilSilenceAsync()` waits for
+`_silenceDetected`.
+
+The completion signal is produced when
+`SpeechEndDetector.Process()` detects the end of a speech segment.
+
+When speech has never been detected,
+`SpeechActivityTracker.Process()` returns `false` for silent frames.
+
+Consequently:
+
+- `SpeechEndDetector.Process()` does not report speech termination.
+- `ProcessAudioQueueAsync()` does not complete `_silenceDetected`.
+- `RecordUntilSilenceAsync()` continues waiting until cancellation
+  or another error occurs.
+
+This behavior is confirmed by source inspection.
+
+However, a physical microphone test with silence-only input
+has not been performed.
+
+This behavior must not be confused with the verified case where
+speech is detected and recording terminates after subsequent silence.
+
+Status:
+
+- Source-level behavior: Confirmed.
+- Silence-only runtime verification: Not performed.
+- Required correction: Not yet decided.
+- Implementation change: Not performed.
+
+STEP25 completion remains pending until this behavior is
+explicitly evaluated and its disposition is recorded.
+
+Do not introduce a timeout or recording workflow redesign
+as part of unrelated documentation maintenance.
 
 ## 7. Verification Requirements
 
@@ -463,19 +752,25 @@ This file is the sole authority for the active Step and task order.
 
 It does not independently define task order.
 
-
-Current progress:
-
 Current progress:
 
 - TASK25-1: Completed.
 - TASK25-2: Completed.
 - TASK25-3: Completed.
 - TASK25-4: Completed.
-- TASK25-5: Pending.
+- TASK25-5: Completed.
 
-A Task is complete only when its acceptance criteria have been verified.
+STEP25 status: In Progress.
 
-Completing one Task does not complete STEP25.
+The planned implementation, automated regression testing,
+and primary runtime verification are complete.
 
-Do not define the next Step until STEP25 has met its acceptance criteria and its completion has been recorded in `development_log.md`.
+STEP25 completion is pending the disposition of the
+no-speech recording termination behavior described in Section 6.
+
+A Task is complete only when its acceptance criteria have
+been verified.
+
+Completing all currently listed Tasks does not automatically
+complete STEP25 while a separately identified Step-level
+behavior remains unresolved.

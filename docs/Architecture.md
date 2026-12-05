@@ -393,6 +393,24 @@ If cancellation is detected after finalization, the finalized file is also delet
 
 The returned file is treated as a temporary file owned by the caller. In the current workflow, `VoiceInputService` is responsible for deleting it after transcription processing.
 
+Optional diagnostic audio capture:
+
+`App` can provide an optional diagnostic-copy callback to
+`AudioRecorder`.
+
+The diagnostic directory is configured through the
+`LOCALLLMDESKTOP_AUDIO_DIAGNOSTICS_DIR` environment variable.
+
+When configured, `AudioRecorder` invokes the callback:
+
+- Before trimming, to preserve the original recording.
+- After finalization, to preserve the resulting WAV file.
+
+Diagnostic-copy failures are logged as warnings and do not
+interrupt the normal recording workflow.
+
+Diagnostic capture is optional and is disabled when the
+environment variable is not configured.
 
 #### SpeechEndDetector
 
