@@ -33,11 +33,15 @@ public class AudioRecorder : IAudioRecorder
     private readonly ILogger<SpeechEndDetector>? _speechEndDetectorLogger;
     private readonly Action<string, string>? _diagnosticCopy;
 
+    private readonly TimeSpan _initialSilenceTimeout;
+    private TaskCompletionSource<bool>? _speechStarted;
+
     public AudioRecorder(
         IVadService vadService,
         TimeSpan? requiredSilenceDuration = null,
         ILogger<SpeechEndDetector>? speechEndDetectorLogger = null,
-        Action<string, string>? diagnosticCopy = null)
+        Action<string, string>? diagnosticCopy = null,
+        TimeSpan? initialSilenceTimeout = null)
     {
         _speechEndDetectorLogger = speechEndDetectorLogger;
         _diagnosticCopy = diagnosticCopy;
@@ -55,6 +59,15 @@ public class AudioRecorder : IAudioRecorder
             throw new ArgumentOutOfRangeException(
                 nameof(requiredSilenceDuration));
         }
+
+        _initialSilenceTimeout =
+            initialSilenceTimeout ?? TimeSpan.FromSeconds(10);
+
+        if (_initialSilenceTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(initialSilenceTimeout));
+        }
     }
 
     public bool StartRecording()
@@ -65,6 +78,9 @@ public class AudioRecorder : IAudioRecorder
             {
                 return false;
             }
+
+            _speechStarted = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
 
             try
             {
@@ -147,23 +163,40 @@ public class AudioRecorder : IAudioRecorder
                 "Failed to start audio recording.");
         }
 
+        Task speechStartedTask;
         Task silenceTask;
 
         lock (_sync)
         {
+            speechStartedTask = _speechStarted!.Task;
             silenceTask = _silenceDetected!.Task;
         }
 
         try
         {
+            var hasSpeech = await WaitForSpeechStartOrTimeoutAsync(
+                speechStartedTask,
+                _initialSilenceTimeout,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!hasSpeech)
+            {
+                var outputPath = await StopRecordingAsync(cancellationToken)
+                    .ConfigureAwait(false);
+
+                return new AudioRecordingResult(
+                    outputPath,
+                    HasSpeech: false);
+            }
+
             await silenceTask.WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            var outputPath = await StopRecordingAsync(cancellationToken)
+            var finalizedPath = await StopRecordingAsync(cancellationToken)
                 .ConfigureAwait(false);
 
             return new AudioRecordingResult(
-                outputPath,
+                finalizedPath,
                 HasSpeech: true);
         }
         catch
@@ -425,7 +458,16 @@ public class AudioRecorder : IAudioRecorder
         {
             await foreach (var pcmData in reader.ReadAllAsync())
             {
-                if (detector.Process(pcmData))
+                var speechWasDetected = detector.SpeechStart is not null;
+
+                var speechEnded = detector.Process(pcmData);
+
+                if (!speechWasDetected && detector.SpeechStart is not null)
+                {
+                    _speechStarted?.TrySetResult(true);
+                }
+
+                if (speechEnded)
                 {
                     _silenceDetected?.TrySetResult(true);
                 }
@@ -554,6 +596,7 @@ public class AudioRecorder : IAudioRecorder
 
         _recordingStopped = null;
         _silenceDetected = null;
+        _speechStarted = null;
         _audioQueue = null;
         _processingTask = null;
         _speechEndDetector = null;
