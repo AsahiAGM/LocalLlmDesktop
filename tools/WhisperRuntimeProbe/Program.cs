@@ -1,5 +1,6 @@
 ﻿
 using System.Diagnostics;
+using System.Text;
 using NAudio.Wave;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
@@ -32,14 +33,14 @@ foreach (var audioPath in audioPaths)
     }
 }
 
-// CUDA以外のランタイムを候補から除外する。
-// CUDAが利用できない場合は初期化に失敗させる。
+// アプリ本体と同様にCUDAランタイムのみを使用する。
 RuntimeOptions.RuntimeLibraryOrder =
 [
     RuntimeLibrary.Cuda
 ];
 
 Console.WriteLine($"Model: {modelPath}");
+Console.WriteLine("Language: ja");
 Console.WriteLine("Initializing Whisper...");
 
 using var factory = WhisperFactory.FromPath(modelPath);
@@ -48,6 +49,11 @@ Console.WriteLine($"Loaded Runtime: {RuntimeOptions.LoadedLibrary}");
 Console.WriteLine("Runtime Information:");
 Console.WriteLine(WhisperFactory.GetRuntimeInfo());
 Console.WriteLine("Initialization completed.");
+
+// アプリ本体と同じく、日本語のProcessorを使用する。
+using var processor = factory.CreateBuilder()
+    .WithLanguage("ja")
+    .Build();
 
 foreach (var audioPath in audioPaths)
 {
@@ -78,12 +84,8 @@ foreach (var audioPath in audioPaths)
         }
     }
 
-    using var processor = factory.CreateBuilder()
-        .WithLanguage("ja")
-        .Build();
-
     var stopwatch = Stopwatch.StartNew();
-    var transcription = new System.Text.StringBuilder();
+    var transcription = new StringBuilder();
 
     Console.WriteLine();
     Console.WriteLine("Starting transcription...");
@@ -101,12 +103,23 @@ foreach (var audioPath in audioPaths)
 
     stopwatch.Stop();
 
+    var resultText = transcription.ToString().Trim();
+
+    // WAVごとに認識結果を保存する。
+    // 例: recording.wav -> recording.wav.transcript.txt
+    var transcriptPath = $"{audioPath}.transcript.txt";
+
+    File.WriteAllText(
+        transcriptPath,
+        resultText,
+        new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
     Console.WriteLine();
     Console.WriteLine("Transcription Result:");
-    Console.WriteLine(transcription.ToString().Trim());
+    Console.WriteLine(resultText);
+    Console.WriteLine($"Characters: {resultText.Length}");
     Console.WriteLine($"Elapsed: {stopwatch.Elapsed.TotalSeconds:F2} seconds");
-    Console.WriteLine(
-        $"Characters: {transcription.ToString().Trim().Length}");
+    Console.WriteLine($"Transcript saved: {transcriptPath}");
     Console.WriteLine("Transcription completed.");
 }
 
