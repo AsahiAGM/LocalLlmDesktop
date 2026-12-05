@@ -274,6 +274,51 @@ public class AudioRecorder : IAudioRecorder
         return outputPath;
     }
 
+
+    /// <summary>
+    /// Finalizes a recorded WAV file using the detected speech range.
+    /// </summary>
+    /// <remarks>
+    /// When no speech range is available, the original recording is returned.
+    /// When trimming succeeds, the original recording is deleted on a best-effort basis.
+    /// </remarks>
+    internal static string FinalizeRecordingFile(
+        string inputPath,
+        string outputPath,
+        TimeSpan? speechStart,
+        TimeSpan? speechEnd)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+
+        // No speech was detected. Keep the original recording.
+        if (speechStart is null && speechEnd is null)
+        {
+            return inputPath;
+        }
+
+        // A partial speech range is invalid.
+        if (speechStart is null || speechEnd is null)
+        {
+            throw new InvalidOperationException(
+                "Both speech start and end must be available.");
+        }
+
+        WaveAudioTrimmer.Trim(
+            inputPath,
+            outputPath,
+            speechStart.Value,
+            speechEnd.Value,
+            TimeSpan.FromMilliseconds(200),
+            TimeSpan.FromMilliseconds(200));
+
+        // Transfer ownership to the caller only after trimming succeeds.
+        TryDeleteFile(inputPath);
+
+        return outputPath;
+    }
+
+
     private async Task ProcessAudioQueueAsync()
     {
         var reader = _audioQueue!.Reader;
