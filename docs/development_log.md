@@ -987,3 +987,125 @@ Runtime recognition-quality comparison remains assigned to TASK25-5.
 Push status: Completed
 
 Commit: `59c3864b0f0d857b074fda97dc07b772a39232fe`
+
+
+---
+
+### 2026-12-05 - STEP25 TASK25-4 Completion and Verification
+
+Branch: `ai_driven_dev`
+
+Commit: `2d4cc868dca26e405847f69e833f8d76d938d06d`
+
+Step/Task: STEP25 / TASK25-4
+
+Status: Completed
+
+#### Objective
+
+Verify the Whisper input handoff and temporary-file ownership across successful processing, exceptions, cancellation, and recording-finalization failures.
+
+#### Modified Production Files
+
+- `Services/AudioRecorder.cs`
+- `Services/VoiceInputService.cs`
+
+#### Implementation Changes
+
+Added injectable file-deletion actions to the internal processing paths.
+
+`AudioRecorder`:
+
+- Supports observing deletion behavior in finalization and cancellation paths.
+- Preserves the existing production cleanup behavior.
+- Deletes the finalized temporary file when cancellation is detected after finalization.
+
+`VoiceInputService`:
+
+- Supports observing temporary-file cleanup behavior in tests.
+- Retains ownership of the returned recording file.
+- Performs cleanup in the `finally` block.
+- Production construction continues to use best-effort file deletion.
+
+#### Tests Added or Updated
+
+Updated:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+- `tests/LocalLlmDesktop.Tests/VoiceInputServiceTests.cs`
+
+AudioRecorder coverage:
+
+- VAD processing completion before reading speech boundaries.
+- No-speech recording behavior.
+- Processing failure cleanup.
+- Trimming failure cleanup.
+- Cancellation before finalization.
+- Cancellation after finalization.
+
+VoiceInputService coverage:
+
+- Recording-to-Whisper file handoff.
+- File availability during transcription callback execution.
+- Cleanup after successful processing.
+- Cleanup after Whisper exceptions.
+- Cleanup after Whisper cancellation.
+- Suppression of Whisper invocation after recording failure.
+- Empty transcription handling.
+- Suppression of Whisper invocation after trimming failure.
+- Prevention of premature next-recording startup.
+- Single cleanup attempt in the tested ownership paths.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+The developer reported that the complete `testbuildlld` workflow succeeded.
+
+Debug:
+
+- Test suite: all tests passed.
+- Application build: succeeded.
+
+Release:
+
+- Test suite: all tests passed.
+- Application build: succeeded.
+
+Exact test counts were not included in the verification report associated with this commit.
+
+#### Acceptance Criteria
+
+The automated verification requirements for TASK25-4 are satisfied:
+
+1. The finalized recording is passed to Whisper.
+2. The file remains available during transcription and callback processing.
+3. Successful processing cleanup is verified.
+4. Exception cleanup is verified.
+5. Cancellation cleanup is verified.
+6. Recording failure prevents Whisper invocation.
+7. Trimming failure prevents Whisper invocation.
+8. Empty transcription behavior is verified.
+9. Temporary-file ownership and cleanup attempts are verified.
+10. Debug and Release test suites pass.
+11. Debug and Release application builds succeed.
+
+TASK25-4 is considered completed.
+
+#### Remaining Work
+
+The following work remains assigned to TASK25-5:
+
+- Physical microphone recording verification.
+- Runtime VAD behavior verification.
+- Runtime trimmed WAV output verification.
+- Actual Whisper transcription using microphone recordings.
+- Recognition-quality comparison before and after trimming.
+
+Automated tests do not replace these runtime checks.
+
+#### Push and Verification
+
+Push status: Completed
+
+Commit: `2d4cc868dca26e405847f69e833f8d76d938d06d`

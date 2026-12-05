@@ -16,31 +16,31 @@ Remove unnecessary silence before and after speech while preserving natural paus
 Improve Whisper input quality without redesigning the existing voice-input architecture.
 
 
-
 ## 2. Current Implementation State
 
-The following points have been confirmed from the current source code:
+The following points have been confirmed from the current source code and regression tests:
 
 - `AudioRecorder` records microphone input as a temporary WAV file.
 - The recording format is PCM, 16 kHz, 16-bit, mono.
 - Captured PCM data is queued for asynchronous VAD processing.
 - `SpeechEndDetector` tracks the earliest detected speech start and latest detected speech end.
-- `AudioRecorder.StopRecordingAsync()` waits for recording shutdown and VAD queue processing.
-- `AudioRecorder.StopRecordingAsync()` obtains the speech boundaries after VAD processing has completed.
-- `AudioRecorder.StopRecordingAsync()` invokes `FinalizeRecordingFile()` to finalize the recording.
-- When both speech boundaries are available, the recording is trimmed with 200 ms leading and trailing padding.
-- When no speech boundaries are available, the original recording is returned.
-- When trimming fails, the original recording is deleted on a best-effort basis by the caller-side failure handling, and the exception is propagated.
-- When cancellation is detected after finalization, the returned temporary file is deleted on a best-effort basis.
-- `VoiceInputService` passes the returned recording file to Whisper.
-- `VoiceInputService` attempts to delete the returned temporary file in its `finally` block.
+- `AudioRecorder.StopRecordingAsync()` waits for recording shutdown.
+- `AudioRecorder.FinalizeRecordingAfterProcessingAsync()` waits for VAD processing to complete before accessing speech boundaries.
+- `AudioRecorder.FinalizeRecordingFile()` returns the original recording when no speech boundaries are available.
+- When both speech boundaries are available, `WaveAudioTrimmer` creates a trimmed WAV file with 200 ms leading and trailing padding.
+- `VoiceInputService` passes the finalized recording file to Whisper.
+- `VoiceInputService` owns cleanup of the returned temporary recording file.
+- The recording file remains available throughout transcription callback processing.
+- Temporary-file cleanup is performed on successful processing, transcription failures, and cancellation.
+- Recording finalization failures do not pass invalid or partial files to Whisper.
+- Empty transcription results are handled without invoking the transcription callback.
+- Regression tests verify temporary-file cleanup ownership and deletion behavior.
 
-The speech-range trimming helper is now integrated into `AudioRecorder.StopRecordingAsync()`.
+TASK25-1 through TASK25-4 have completed their implementation and automated regression-test requirements.
 
-TASK25-3 implementation is present, but dedicated regression tests for the integrated recording workflow have not yet been added or verified.
+Physical microphone integration and runtime recognition-quality verification remain assigned to TASK25-5.
 
-These statements describe the inspected implementation, not the intended final behavior.
-
+These statements describe the inspected implementation and verified automated test coverage, not the intended final behavior.
 
 
 ## 3. Scope
@@ -297,12 +297,113 @@ TASK25-3 is completed. Remaining lifecycle and cancellation coverage is tracked 
 
 ### TASK25-4 - Verify Whisper Input and Failure Paths
 
-- Verify that Whisper receives the trimmed WAV file.
-- Verify no-speech handling.
-- Verify cancellation cleanup.
-- Verify trimming failures do not pass partial files to Whisper.
-- Verify that temporary files are deleted by their designated owner.
-- Prevent double deletion and premature deletion.
+Status: Completed
+
+Objective:
+
+Verify that the finalized recording is passed to Whisper and that temporary-file ownership and cleanup remain correct across success, failure, and cancellation paths.
+
+#### Implementation Changes
+
+Updated:
+
+- `Services/AudioRecorder.cs`
+- `Services/VoiceInputService.cs`
+
+The implementation now supports injecting file-deletion actions into the internal processing paths.
+
+This allows tests to observe cleanup ownership and deletion attempts without changing the production cleanup behavior.
+
+Production constructors continue to use best-effort file deletion.
+
+#### Tests Added or Updated
+
+Updated:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+- `tests/LocalLlmDesktop.Tests/VoiceInputServiceTests.cs`
+
+AudioRecorder tests:
+
+- `FinalizeRecordingAfterProcessingAsync_waits_for_processing_before_reading_speech_range`
+- `FinalizeRecordingAfterProcessingAsync_returns_original_when_speech_was_not_detected`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_processing_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_once_when_trimming_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_cancelled_before_finalization`
+- `FinalizeRecordingAfterProcessingAsync_deletes_finalized_file_once_when_cancelled_after_finalization`
+
+VoiceInputService tests:
+
+- `RunAsync_does_not_start_next_recording_until_callback_completes`
+- `RunAsync_keeps_file_during_callback_and_deletes_it_once_after_callback`
+- `RunAsync_deletes_recorded_file_when_whisper_fails`
+- `RunAsync_deletes_recorded_file_when_whisper_is_cancelled`
+- `RunAsync_does_not_call_whisper_when_recording_fails`
+- `RunAsync_deletes_silent_recording_when_transcription_is_empty`
+- `RunAsync_does_not_call_whisper_when_audio_trimming_fails`
+
+#### Verified Behavior
+
+1. The finalized recording path is passed to Whisper.
+2. The recording file remains available while Whisper processes it.
+3. The recording file remains available while the transcription callback executes.
+4. The recording file is deleted after successful processing.
+5. The recording file is deleted after Whisper failure.
+6. The recording file is deleted after cancellation.
+7. Recording failure prevents Whisper invocation.
+8. Trimming failure prevents Whisper invocation.
+9. Empty transcription results do not invoke the callback.
+10. The recording file is cleaned up after an empty transcription result.
+11. The next recording does not start before the previous callback completes.
+12. Cleanup attempts are verified to occur once in the tested failure and cancellation paths.
+13. Cancellation after finalization deletes the finalized temporary file once.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+The developer reported successful execution of the complete `testbuildlld` workflow.
+
+- Debug test suite: all tests passed.
+- Release test suite: all tests passed.
+- Debug application build: succeeded.
+- Release application build: succeeded.
+
+Exact test counts are not recorded in this entry because they were not included in the verification report associated with this commit.
+
+#### Test Coverage Boundary
+
+The tests exercise hardware-independent recording-finalization and transcription-lifecycle boundaries.
+
+They do not establish the behavior of the complete physical microphone capture workflow.
+
+The following remain assigned to TASK25-5:
+
+- Physical microphone recording.
+- Actual VAD behavior with microphone input.
+- Actual trimmed WAV output produced during microphone recording.
+- Actual Whisper transcription using the resulting recording.
+- Runtime recognition-quality comparison.
+
+#### Acceptance Criteria
+
+1. The finalized recording is passed to Whisper: Verified.
+2. The file remains available throughout transcription: Verified.
+3. The file remains available throughout callback execution: Verified.
+4. Cleanup occurs after successful processing: Verified.
+5. Cleanup occurs after transcription failure: Verified.
+6. Cleanup occurs after cancellation: Verified.
+7. Recording failure prevents Whisper invocation: Verified.
+8. Trimming failure prevents Whisper invocation: Verified.
+9. Empty transcription results are handled correctly: Verified.
+10. Cleanup ownership and deletion attempts are verified: Verified.
+11. Debug and Release test suites pass: Verified by developer report.
+12. Debug and Release application builds succeed: Verified by developer report.
+
+TASK25-4 is completed.
+
+Physical microphone integration and runtime recognition-quality verification remain assigned to TASK25-5.
+
 
 ### TASK25-5 - Runtime Verification
 
@@ -365,9 +466,13 @@ It does not independently define task order.
 
 Current progress:
 
+Current progress:
+
 - TASK25-1: Completed.
 - TASK25-2: Completed.
 - TASK25-3: Completed.
+- TASK25-4: Completed.
+- TASK25-5: Pending.
 
 A Task is complete only when its acceptance criteria have been verified.
 
