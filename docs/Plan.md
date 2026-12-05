@@ -3,211 +3,212 @@
 
 ## 1. Current Step
 
-**STEP25 - Voice Streaming Stability and Regression Testing**
+**STEP25 - Voice Input Segmentation and Whisper Input Optimization**
 
 Status: In Progress
 
 ### Objective
 
-Improve voice-input segmentation by applying VAD-detected speech boundaries
-to the audio file passed to Whisper.
+Apply VAD-detected speech boundaries to the WAV file passed to Whisper.
 
-Remove unnecessary silence before and after speech while preserving natural
-pauses within a speech segment.
+Remove unnecessary silence before and after speech while preserving natural pauses within a speech segment.
 
-The objective is to improve Whisper input quality without redesigning the
-existing voice-input architecture.
+Improve Whisper input quality without redesigning the existing voice-input architecture.
 
-## 2. Scope
+## 2. Current Implementation State
 
-The current Step focuses on:
+The following points have been confirmed from the current source code:
 
-- VAD speech boundary tracking.
-- Recording completion and finalization.
-- WAV audio trimming.
+- `AudioRecorder` records microphone input as a temporary WAV file.
+- The recording format is PCM, 16 kHz, 16-bit, mono.
+- Captured PCM data is queued for asynchronous VAD processing.
+- `SpeechEndDetector` tracks the earliest detected speech start and latest detected speech end.
+- `AudioRecorder.StopRecordingAsync()` waits for recording finalization and VAD queue processing.
+- `AudioRecorder.StopRecordingAsync()` currently returns the original recording file.
+- `WaveAudioTrimmer` exists as a standalone utility.
+- `WaveAudioTrimmer` is not yet integrated into `AudioRecorder`.
+- `VoiceInputService` passes the returned recording file to Whisper.
+- `VoiceInputService` attempts to delete the returned temporary file in its `finally` block.
+
+The detected speech boundaries are not yet applied to the WAV file passed to Whisper.
+
+These statements describe the inspected implementation, not the intended final behavior.
+
+## 3. Scope
+
+The current Step covers:
+
+- Safe WAV trimming and output-file ownership.
 - Speech range and padding calculations.
+- Recording completion and VAD processing finalization.
+- Handling recordings with no detected speech.
+- Integration of trimmed WAV output into the recording workflow.
 - Temporary file ownership and cleanup.
 - Whisper input file handling.
 - Cancellation and exception safety.
 - Regression tests for audio segmentation.
 - Runtime verification of recognition quality.
 
-## 3. Development Principles
+## 4. Development Principles
 
-### 3.1 Preserve Existing Architecture
-
-Do not introduce unnecessary architectural changes.
+### 4.1 Preserve Existing Architecture
 
 Keep the established separation between:
 
 - VOICEVOX synthesis.
 - Audio stream representation.
 - Audio playback.
+- Microphone recording and VAD processing.
+- Whisper transcription.
 - ViewModel workflow coordination.
 
-Changes must preserve existing service contracts unless a concrete defect requires an interface modification.
+Do not introduce new classes or interfaces unless a concrete testability or responsibility-boundary problem justifies them.
 
-### 3.2 Prioritize Correctness
+### 4.2 Preserve Audio Semantics
 
-Streaming code must correctly handle:
+- Do not remove natural pauses inside a detected speech segment.
+- Retain 200 ms of leading and trailing padding initially.
+- Use the existing recording format: PCM, 16 kHz, 16-bit, mono.
+- Preserve WAV structure and complete sample-frame boundaries.
+- Do not change Whisper's no-speech threshold before comparing trimmed audio in runtime tests.
 
-- Normal stream completion.
-- EOF detection.
-- Partial data.
-- WAV chunk boundaries.
-- Malformed or incomplete data.
-- Cancellation.
-- Playback completion.
-- Resource disposal.
+### 4.3 File Safety and Ownership
 
-Do not assume that a stream ending is equivalent to every downstream playback operation having completed.
+- Never overwrite an existing output file.
+- A failed trim must not damage the input file.
+- Cleanup may delete only a file created and owned by the current trim operation.
+- Cleanup failure must not replace the original processing exception.
+- Do not pass a partial or invalid output WAV to Whisper.
+- Make ownership and deletion responsibility explicit when integrating temporary files.
 
-### 3.3 Test the Observable Behavior
+### 4.4 Test Observable Behavior
 
-Tests should verify externally observable behavior rather than relying unnecessarily on implementation-specific call counts.
+Use deterministic WAV data and temporary directories.
 
-Use deterministic test data and controlled asynchronous completion.
+Tests must verify externally observable outcomes, including:
 
-Avoid assertions that depend on incidental scheduling or internal implementation details unless those details are part of the required contract.
+- Output file contents.
+- Existing file preservation.
+- Input file preservation.
+- Exception behavior.
+- Temporary file cleanup.
+- Sample-frame alignment.
 
-### 3.4 Avoid Unnecessary Production Changes
+Do not rely on incidental implementation call counts.
 
-If a test fails, determine whether the cause is:
+When a test fails, distinguish a production defect from an incorrect test expectation before changing either.
 
-- Production implementation.
-- Test expectation.
-- Test synchronization.
-- Test data.
-- Asynchronous execution ordering.
+## 5. Task Sequence
 
-Do not modify production code merely to make an incorrect test pass.
+### TASK25-1 - WaveAudioTrimmer Safety
 
-## 4. Task Sequence
+Status: In Progress
 
-### STEP24-2 - WAV End-of-Stream Handling
+Scope:
 
-Objective:
+- Prevent overwriting an existing destination file.
+- Preserve an existing destination file when output creation fails.
+- Ensure cleanup removes only a partial output created by the current operation.
+- Preserve the original exception if cleanup also fails.
+- Preserve the input file on every failure path.
+- Retain existing range, padding, WAV-format, and sample-frame validation.
 
-Verify correct processing when the WAV `data` chunk size is represented by `uint.MaxValue`.
+Current verification:
 
-#### STEP24-2-2 - EOF Normal Completion Test
+- The regression test `Trim_does_not_overwrite_existing_output_file` has been added.
+- Its targeted Debug execution failed because the expected `IOException` was not thrown.
+- The current implementation therefore does not satisfy the tested no-overwrite requirement.
+- The existing output cleanup logic also requires correction because it may delete a destination file that was not created by the current operation.
 
-Verify that a WAV stream with a `data` chunk size of `uint.MaxValue` terminates normally when the actual stream reaches EOF.
+Acceptance criteria:
 
-Test requirements:
+1. An existing output file is not overwritten or deleted.
+2. A new output file is created only when the destination does not already exist.
+3. A failed operation removes only its own partial output.
+4. The input WAV remains byte-for-byte unchanged on failure.
+5. The original processing exception is not masked by cleanup failure.
+6. Existing range, format, and frame-alignment tests pass.
 
-- Use deterministic WAV test data.
-- Use a small audio payload to keep the test efficient.
-- Verify that EOF is detected.
-- Verify that the playback operation can complete.
-- Verify that asynchronous processing terminates.
-- Verify that resources are disposed appropriately.
-- Avoid asserting incidental Stop method call counts.
+Do not mark TASK25-1 complete until the implementation and relevant safety tests pass.
 
-The test should synchronize with actual completion signals rather than assuming that EOF detection and playback completion happen simultaneously.
+### TASK25-2 - Recording Finalization Contract and Tests
 
-#### Known Test Correction
+Design and test the recording-finalization behavior independently of physical microphone hardware where practical.
 
-The initial test used an incorrect expectation:
+Cover:
 
-`StopCallCount == 1`
+- Speech boundaries are available after the VAD processing queue has completed.
+- A recording with detected speech produces a valid speech-range candidate.
+- A recording without detected speech has an explicit, documented outcome.
+- Trimming failure does not return an invalid file.
+- Temporary-file ownership and deletion responsibility are unambiguous.
+- The returned file contract for Whisper is explicit.
 
-This assertion was removed because the call count was not a reliable representation of the required observable behavior.
+Avoid adding a new class solely to make a test possible.
 
-The revised test approach uses:
+First evaluate whether existing classes and interfaces can expose the required behavior cleanly.
 
-- A 320-byte audio payload.
-- EOF detection.
-- Waiting for `PlayCalled`.
-- Explicit player completion.
-- Awaiting the playback task.
+### TASK25-3 - Integrate Trimming into AudioRecorder
 
-The test failure was identified as an incorrect test expectation rather than a confirmed production defect.
+- Stop microphone recording and finalize the original WAV writer.
+- Complete and await queued VAD processing before reading speech boundaries.
+- Obtain the final speech start and end values.
+- Apply 200 ms leading and trailing padding.
+- Return the trimmed WAV file when a valid speech range exists.
+- Define the no-speech outcome consistently with TASK25-2.
+- Delete the original recording file only after the trimmed output has been created successfully.
+- Preserve cancellation and exception behavior.
 
-### STEP24-2 - Acceptance Criteria
+### TASK25-4 - Verify Whisper Input and Failure Paths
 
-The relevant WAV streaming tests must establish:
+- Verify that Whisper receives the trimmed WAV file.
+- Verify no-speech handling.
+- Verify cancellation cleanup.
+- Verify trimming failures do not pass partial files to Whisper.
+- Verify that temporary files are deleted by their designated owner.
+- Prevent double deletion and premature deletion.
 
-1. A `uint.MaxValue` data chunk does not prevent normal EOF termination.
-2. The playback operation can complete after EOF.
-3. The asynchronous task does not remain indefinitely incomplete.
-4. The test does not depend on an unjustified internal call count.
-5. Existing streaming tests continue to pass.
-6. No regression is introduced in normal playback behavior.
+### TASK25-5 - Runtime Verification
 
-### STEP25：音声入力区間の最適化とWhisper入力品質改善
-- status:current
+Compare recognition behavior using representative recordings:
 
-目的
+- Short utterances.
+- Long utterances.
+- Natural pauses within an utterance.
+- Speech beginning close to recording start.
+- Whisper recognition results before and after trimming.
 
-VADが検出した発話区間をWhisperへの入力に反映し、発話前後の不要な無音を除去する。発話中の自然な間は保持する。
+Record actual observations.
 
-現状の問題
+Do not infer recognition improvements from file-size reduction alone.
 
-SpeechEndDetector は発話開始・終了時刻を保持していますが、AudioRecorder.StopRecordingAsync() は現在、録音したWAV全体を返しています。
+## 6. Known Separate Behavior to Evaluate
 
-つまり、発話区間の情報が実際のWhisper入力に利用されていません。
+The current `RecordUntilSilenceAsync()` waits for `_silenceDetected`, which is completed when the VAD-based speech-end condition is detected.
 
-TASK25-1：WaveAudioTrimmerの安全性確認
-- 出力先に既存ファイルがある場合の上書き防止
-- トリミング失敗時の一時ファイル削除
-- 元ファイルを破壊しないこと
-- 例外発生時に元の例外を保持すること
-TASK25-2：録音ファイル確定処理のテスト設計
-- 発話区間が取得できる場合
-- 発話区間が取得できない場合
-- トリミング失敗時
-- 一時ファイルの所有権と削除責任
-- Whisperへ渡すファイルの契約
-録音デバイスに依存せず検証できる処理は、可能な限り分離してテストします。ただし、必要性を確認せず新しいクラスを増やすことは避けます。
+If VAD never detects speech, the normal silence-completion signal may never be produced.
 
-TASK25-3：AudioRecorderへの統合
-- StopRecordingAsync() で録音停止を完了する
-- VADキュー処理の終了を待つ
-- SpeechStart / SpeechEnd を取得する
-- 前後200msの余白を残してトリミングする
-- トリミング済みWAVを返す
-- 元録音ファイルを適切に削除する
-TASK25-4：Whisper入力と例外系の検証
-- トリミング済みファイルがWhisperへ渡ること
-- 発話が検出されない場合の扱い
-- キャンセル時の一時ファイル削除
-- トリミング失敗時に不完全なWAVをWhisperへ渡さないこと
-TASK25-5：実機検証
-- 短い発話
-- 長い発話
-- 発話中の自然な無音
-- 発話開始直後の音声欠落
-- Whisper認識結果の比較
+This is distinct from trimming a detected speech range.
 
-STEP25で維持する設計条件
-- 発話中の短い無音や自然な間は削除しない。
-- 前後の余白は初期値200msとする。
-- PCM 16kHz、16bit、monoを前提とする。
-- WaveFileReader / WaveFileWriter を使い、WAVヘッダーとサンプルフレーム境界を維持する。
-- Whisperのno-speech thresholdは、トリミングの実機比較を行う前に安易に変更しない。
-なお、現行の RecordUntilSilenceAsync() はVADが発話を一度も検出しない場合、通常の無音終了条件を成立させません。この挙動は発話区間のトリミングとは別の問題なので、STEP25で必要性を検証し、無関係な変更を混ぜないようにします。
+Evaluate whether this behavior needs correction within STEP25, but do not silently mix an unrelated recording-timeout redesign into TASK25-1.
 
-## 5. Verification Requirements
+## 7. Verification Requirements
 
-Execute the relevant test suite after each meaningful change.
+After each meaningful implementation change, run the relevant targeted tests.
 
-Required verification:
+Before completing a Task, run the applicable Debug and Release test suites.
 
-- Debug test execution.
-- Release test execution.
-- Relevant targeted regression tests.
-- Application build when production source changes.
+Build the application when production source changes.
 
-Record actual results.
+Record only results actually observed.
 
-Do not copy previously observed test counts as current results without executing the tests again.
+Historical test counts must not be presented as current results.
 
-If the implementation changes, run the appropriate regression tests before considering the task complete.
+Runtime verification is required for TASK25-5 and cannot be replaced by unit tests.
 
-## 6. Explicit Exclusions
+## 8. Explicit Exclusions
 
-Unless a defect demonstrates that they are necessary, do not use this Step to:
+Unless a demonstrated defect makes them necessary, do not use this Step to:
 
 - Redesign the entire voice architecture.
 - Replace the VOICEVOX integration.
@@ -217,33 +218,16 @@ Unless a defect demonstrates that they are necessary, do not use this Step to:
 - Perform unrelated configuration refactoring.
 - Add speculative performance optimizations.
 
-## 7. Progress Management
+## 9. Progress Management
 
-The task sequence in this file is authoritative.
+This file is the sole authority for the active Step and task order.
 
-`Development_log.md` records the actual implementation and any approved modifications to this plan.
+`development_log.md` records completed work, actual test results, defects, technical decisions, and approved plan changes.
 
-When a Task is completed:
+It does not independently define task order.
 
-- Verify its acceptance criteria.
-- Record the implementation and test results.
-- Update this file if the remaining task sequence has changed.
+A Task is complete only when its acceptance criteria have been verified.
 
-Do not mark STEP24 complete merely because STEP24-2-2 is complete.
+Completing one Task does not complete STEP25.
 
-The entire Step must satisfy all of its original and approved additional acceptance criteria.
-
-## 8. Next Step Transition
-
-Do not define the next Step based solely on assumptions.
-
-Before starting a new Step:
-
-1. Verify that STEP24 is complete.
-2. Record the final results in `Development_log.md`.
-3. Identify remaining defects or technical debt.
-4. Define the next Step's objective and scope.
-5. Establish task order and acceptance criteria.
-6. Update this file.
-
-The next Step must be based on the verified implementation state.
+Do not define the next Step until STEP25 has met its acceptance criteria and its completion has been recorded in `development_log.md`.

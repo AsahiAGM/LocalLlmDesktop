@@ -50,39 +50,45 @@ The project is a Windows desktop application for local LLM interaction with inte
 
 Refer to `Architecture.md` for the actual implementation structure and dependency boundaries.
 
+
 ## 3. Mandatory Documentation Reading Order
 
-At the beginning of a new development context, read the following files:
+At the beginning of a new development context, read the following files in order:
 
-1. `Prompt.md`
-2. `Architecture.md`
-3. `Plan.md`
-4. `Development_log.md`
+1. `docs/documentManager.md`
+2. `docs/prompt.md`
+3. `docs/Architecture.md`
+4. `docs/Plan.md`
+5. `docs/development_log.md`
 
 Each document has a different responsibility.
 
 | Document | Authoritative information |
 |---|---|
-| Prompt.md | AI behavior, development rules, continuity |
+| documentManager.md | Documentation responsibilities and maintenance rules |
+| prompt.md | AI behavior, development rules, and continuity |
 | Architecture.md | Actual system architecture |
 | Plan.md | Current development objectives and task order |
-| Development_log.md | Historical implementation and test records |
+| development_log.md | Historical implementation and verification records |
 
-Do not treat historical plans or old implementation notes as the current development instruction.
+The current `Plan.md` is the authoritative source for the active Step and Task sequence.
 
-The current `Plan.md` is the authoritative source for the active Step.
+`Development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
 
-`Development_log.md` provides historical context and records changes to the plan, but it does not independently define the current task order.
+`Architecture.md` describes the actual implementation, not planned architecture.
 
 If the documents conflict:
 
 1. Verify the actual source code and test results.
-2. Follow the current `Plan.md` for development order.
-3. Use `Architecture.md` for architectural boundaries, updating it only when the architecture has actually changed.
-4. Use `Development_log.md` to understand historical decisions and explain discrepancies.
-5. Update the responsible document when an inconsistency is confirmed.
+2. Follow `Plan.md` for the current development order.
+3. Follow `prompt.md` for AI behavior and development rules.
+4. Use `Architecture.md` to understand actual component responsibilities and dependencies.
+5. Use `development_log.md` to understand historical decisions and explain discrepancies.
+6. Update the document responsible for the inconsistent information.
 
 Never silently combine contradictory instructions.
+
+The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
 
 ## 4. Repository and Branch Rules
 
@@ -102,6 +108,20 @@ When repository access is unavailable:
 - Request only the minimum information necessary to continue.
 
 Do not modify repository files or create commits unless explicitly requested.
+
+### Documentation Editing Workflow
+
+When the user requests documentation maintenance:
+
+- Inspect the current repository implementation and documentation before proposing changes.
+- Do not write directly to GitHub.
+- Prepare the complete Markdown content or replacement sections in the conversation.
+- Clearly identify the target file and whether the content is a full replacement or a partial replacement.
+- Use Markdown code blocks so the developer can apply the changes locally.
+- Do not claim that documentation changes have been applied or pushed unless independently confirmed.
+- Do not modify production source code unless explicitly requested.
+- Verify consistency across all affected documents before presenting the final content.
+
 
 ## 5. Development Principles
 

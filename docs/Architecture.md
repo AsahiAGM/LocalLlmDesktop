@@ -343,27 +343,119 @@ Model paths and recognition parameters are obtained from user settings and model
 
 The current application initializes CUDA as the Whisper runtime library preference.
 
+
 ### 6.4 Voice Input and Audio Recording
 
 Relevant components:
 
 - `IVoiceInputService`
 - `VoiceInputService`
+- `IAudioRecorder`
 - `AudioRecorder`
 - `SpeechEndDetector`
+- `SpeechActivityTracker`
+- `WaveAudioTrimmer`
 
-Responsibilities:
+#### AudioRecorder
 
-- Capture microphone input.
-- Process incoming audio.
-- Detect speech and silence.
-- Segment speech according to the configured silence threshold.
-- Pass completed audio segments to the speech recognition service.
-- Deliver recognized text to the ViewModel.
+`AudioRecorder` is responsible for microphone recording and VAD processing.
+
+Its responsibilities include:
+
+- Capture microphone input through NAudio.
+- Write captured audio to a temporary WAV file.
+- Use PCM, 16 kHz, 16-bit, mono format.
+- Queue captured PCM data for asynchronous VAD processing.
+- Detect speech activity and speech termination.
+- Coordinate recording shutdown and VAD queue completion.
+- Return the finalized recording file.
+
+The VAD processing queue uses a bounded `Channel<byte[]>` with a single reader.
+
+`AudioRecorder.StopRecordingAsync()` waits for recording finalization and the VAD processing task before completing successfully.
+
+#### SpeechEndDetector
+
+`SpeechEndDetector` processes PCM audio frames through `IVadService`.
+
+Its responsibilities include:
+
+- Divide incoming PCM data into VAD processing frames.
+- Detect speech segments.
+- Track the earliest detected speech start.
+- Track the latest detected speech end.
+- Detect the end of a speech segment based on the configured silence duration.
+
+The detected speech boundaries are maintained as `SpeechStart` and `SpeechEnd`.
+
+These properties are currently internal and are not yet used by `AudioRecorder` to generate a trimmed recording.
+
+#### WaveAudioTrimmer
+
+`WaveAudioTrimmer` is a standalone WAV-processing utility.
+
+Its responsibilities include:
+
+- Validate input and output paths.
+- Validate the speech range and padding.
+- Validate the input WAV format.
+- Calculate the audio range to retain.
+- Align the selected range to complete PCM sample frames.
+- Copy the selected audio data into a new WAV file.
+
+Supported input format:
+
+- PCM
+- 16 kHz
+- 16-bit
+- Mono
+
+The utility supports leading and trailing padding and clamps the selected range to the available audio boundaries.
+
+Important limitation:
+
+`WaveAudioTrimmer` has not yet been integrated into `AudioRecorder`.
+
+The current implementation of `AudioRecorder.StopRecordingAsync()` returns the original finalized recording file. It does not apply the detected speech boundaries to that file.
+
+Therefore, speech-range trimming is not yet part of the active Whisper input workflow.
+
+#### VoiceInputService
+
+`VoiceInputService` coordinates recording and speech recognition.
+
+Its responsibilities include:
+
+- Request audio recording through `IAudioRecorder`.
+- Pass the returned audio file to `IWhisperService`.
+- Deliver recognized text through the supplied callback.
+- Handle cancellation and exceptions.
+- Attempt to delete the temporary audio file after transcription processing.
+
+The current implementation deletes the returned audio file in its `finally` block.
+
+Consequently, the returned recording file is currently treated as a temporary file whose cleanup is owned by `VoiceInputService`.
+
+#### Current Audio Input Flow
+
+The current implementation follows this sequence:
+
+1. `VoiceInputService` requests recording from `AudioRecorder`.
+2. `AudioRecorder` captures microphone input.
+3. Captured PCM data is written to the original WAV file.
+4. PCM data is queued for asynchronous VAD processing.
+5. `SpeechEndDetector` detects speech activity and termination.
+6. `AudioRecorder` stops recording and waits for VAD processing to complete.
+7. `AudioRecorder` returns the original finalized WAV file.
+8. `VoiceInputService` passes the file to `WhisperService`.
+9. `VoiceInputService` attempts to delete the temporary file.
+
+Speech boundaries are detected but are not yet applied to the WAV file.
 
 The voice-input workflow is coordinated by `MainViewModel`.
 
 The application currently creates the voice-input service only on Windows and when voice-service initialization succeeds.
+
 
 ### 6.5 Speech Synthesis
 

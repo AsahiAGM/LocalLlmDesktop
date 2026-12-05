@@ -422,21 +422,20 @@ Next Step preparation:
 
 ## 9. Current State
 
-The current development state is defined by the latest verified implementation and the active `Plan.md`.
-
-This section should remain concise.
-
-Do not copy the entire task sequence here.
-
 Current Step: STEP25
 
 Current focus: VAD speech-range trimming and Whisper input optimization.
 
 Current Task: TASK25-1
 
-Current status: Source review completed; existing-output protection regression test pending.
+Current status:
 
-Refer to `Plan.md` for the active task sequence.
+- The existing-output protection regression test has been added.
+- Its targeted Debug execution failed because the expected `IOException` was not thrown.
+- Production correction and subsequent verification are pending.
+
+The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
+
 
 ---
 
@@ -453,3 +452,103 @@ When new information invalidates an earlier conclusion:
 5. Update the current plan if necessary.
 
 The purpose of this log is to preserve the actual development process, including failed approaches and corrected assumptions.
+
+
+---
+
+### 2026-12-05 - STEP25 TASK25-1 Source Review and Test Failure
+
+Branch: `ai_driven_dev`
+
+Step/Task: STEP25 / TASK25-1
+
+Objective:
+
+Verify that `WaveAudioTrimmer` does not overwrite existing output files and that failure cleanup preserves files not owned by the current operation.
+
+#### Implementation State Inspected
+
+`WaveAudioTrimmer.Trim()` currently:
+
+- Validates input and output paths.
+- Validates the speech range and padding.
+- Validates the supported PCM WAV format.
+- Calculates sample-frame-aligned audio ranges.
+- Creates the output using the path-based `WaveFileWriter` constructor.
+- Attempts to delete the destination file in its catch block whenever that path exists.
+
+The implementation does not explicitly establish an exclusive create-new contract for the destination.
+
+The cleanup logic also does not establish whether the destination was created by the current operation before attempting deletion.
+
+#### Targeted Test Execution
+
+Test:
+
+`WaveAudioTrimmerTests.Trim_does_not_overwrite_existing_output_file`
+
+Command:
+
+`dotnet test .\tests\LocalLlmDesktop.Tests\LocalLlmDesktop.Tests.csproj --filter "FullyQualifiedName~WaveAudioTrimmerTests.Trim_does_not_overwrite_existing_output_file"`
+
+Configuration: Debug
+
+Result reported by the developer:
+
+- Total: 1
+- Passed: 0
+- Failed: 1
+- Skipped: 0
+- Failure: `Assert.Throws()` did not observe the expected `IOException`.
+
+Assessment:
+
+The current implementation does not satisfy the tested no-overwrite requirement.
+
+The failure does not establish the exact behavior of the underlying file creation operation, but it demonstrates that the expected protection is absent.
+
+#### Additional Safety Concerns
+
+The current catch block attempts to delete the destination based only on its existence.
+
+This creates a risk of deleting a file that was already present before the current operation.
+
+The cleanup operation is also not guarded. If cleanup itself throws, it may replace the original processing exception.
+
+These issues must be addressed together rather than fixing only the failing assertion.
+
+#### Recording Finalization State
+
+The current implementation has the following characteristics:
+
+- `AudioRecorder` writes the original recording to a temporary WAV file.
+- PCM data is queued for asynchronous VAD processing.
+- `StopRecordingAsync()` waits for recording completion and the VAD processing task.
+- `SpeechEndDetector` retains detected speech boundaries.
+- The original WAV file is returned without applying those boundaries.
+- `VoiceInputService` attempts to delete the returned file after transcription processing.
+
+`WaveAudioTrimmer` is not yet integrated into the recording workflow.
+
+#### Remaining Work
+
+TASK25-1 remains In Progress.
+
+Required work:
+
+1. Establish safe create-new output semantics.
+2. Preserve pre-existing destination files.
+3. Restrict cleanup to files created by the current operation.
+4. Preserve the original processing exception if cleanup fails.
+5. Verify that the input WAV remains unchanged on failure.
+6. Re-run the targeted regression test and relevant existing tests.
+7. Execute applicable Debug and Release test suites before completion.
+
+Debug/Release full-suite results for the current TASK25-1 implementation: Not established.
+
+Application build after production correction: Pending.
+
+Runtime verification: Not applicable to this unit-level task.
+
+---
+
