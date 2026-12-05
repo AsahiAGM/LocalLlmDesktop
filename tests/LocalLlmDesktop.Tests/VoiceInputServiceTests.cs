@@ -298,6 +298,60 @@ public class VoiceInputServiceTests
     }
 
     [Fact]
+    public async Task RunAsync_skips_transcription_and_deletes_file_when_no_speech_is_detected()
+    {
+        var audioFilePath = Path.Combine(
+            Path.GetTempPath(),
+            $"VoiceInputServiceTests-{Guid.NewGuid():N}.wav");
+
+        await File.WriteAllBytesAsync(
+            audioFilePath,
+            new byte[] { 1, 2, 3 });
+
+        var deletedPaths = new List<string>();
+        var deleteFile = CreateDeleteTracker(deletedPaths);
+
+        var recorder = new StubAudioRecorder(
+            audioFilePath,
+            firstRecordingHasSpeech: false);
+
+        var whisper = new StubWhisperService();
+
+        using var cancellationTokenSource =
+            new CancellationTokenSource();
+
+        var service = new VoiceInputService(
+            recorder,
+            whisper,
+            null,
+            deleteFile);
+
+        var callbackCount = 0;
+
+        var runTask = service.RunAsync(
+            (_, _) =>
+            {
+                callbackCount++;
+                return Task.CompletedTask;
+            },
+            cancellationTokenSource.Token);
+
+        await recorder.SecondCallStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+
+        Assert.Equal(2, recorder.CallCount);
+        Assert.Equal(0, whisper.CallCount);
+        Assert.Equal(0, callbackCount);
+
+        Assert.False(File.Exists(audioFilePath));
+        Assert.Equal(new[] { audioFilePath }, deletedPaths);
+
+        cancellationTokenSource.Cancel();
+
+        await runTask;
+    }
+
+    [Fact]
     [SupportedOSPlatform("windows")]
     public async Task RunAsync_does_not_call_whisper_when_audio_trimming_fails()
     {
@@ -455,12 +509,16 @@ public class VoiceInputServiceTests
         public TaskCompletionSource<bool> SecondCallStarted
             => _secondCallStarted;
 
+        private readonly bool _firstRecordingHasSpeech;
+
         public StubAudioRecorder(
             string audioFilePath = "first.wav",
-            Exception? recordingError = null)
+            Exception? recordingError = null,
+            bool firstRecordingHasSpeech = true)
         {
             _audioFilePath = audioFilePath;
             _recordingError = recordingError;
+            _firstRecordingHasSpeech = firstRecordingHasSpeech;
         }
 
         public bool StartRecording()
@@ -488,7 +546,7 @@ public class VoiceInputServiceTests
             {
                 return new AudioRecordingResult(
                     _audioFilePath,
-                    HasSpeech: true);
+                    HasSpeech: _firstRecordingHasSpeech);
             }
 
             if (callCount == 2)

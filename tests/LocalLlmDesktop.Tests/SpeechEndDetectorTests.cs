@@ -57,6 +57,22 @@ public class SpeechEndDetectorTests
         Assert.Null(detector.SpeechEnd);
     }
 
+    [Fact]
+    public void Process_keeps_speech_range_null_when_no_speech_is_detected()
+    {
+        var vad = new StubVadService(
+            Array.Empty<SpeechSegment>());
+
+        var detector = new SpeechEndDetector(vad);
+
+        var frame = new byte[16000];
+
+        Assert.False(detector.Process(frame));
+
+        Assert.Null(detector.SpeechStart);
+        Assert.Null(detector.SpeechEnd);
+    }
+
     private sealed class StubVadService : IVadService
     {
         private readonly Queue<IReadOnlyList<SpeechSegment>> _results;
