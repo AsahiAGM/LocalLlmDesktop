@@ -371,6 +371,61 @@ public class AudioRecorderTests
         Assert.False(File.Exists(deletedPaths[1]));
     }
 
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_returns_false_when_timeout_occurs()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var result = await AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+            speechStarted.Task,
+            TimeSpan.FromMilliseconds(50),
+            CancellationToken.None);
+
+        Assert.False(result);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_returns_true_when_speech_starts_before_timeout()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waitTask = AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+            speechStarted.Task,
+            TimeSpan.FromMilliseconds(500),
+            CancellationToken.None);
+
+        await Task.Delay(50);
+        speechStarted.SetResult();
+
+        var result = await waitTask;
+
+        Assert.True(result);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_does_not_timeout_after_speech_has_started()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waitTask = AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+            speechStarted.Task,
+            TimeSpan.FromMilliseconds(50),
+            CancellationToken.None);
+
+        speechStarted.SetResult();
+
+        var result = await waitTask;
+
+        // 初期無音タイムアウト時間を超えても、結果は変化しない。
+        await Task.Delay(100);
+
+        Assert.True(result);
+        Assert.True(waitTask.IsCompletedSuccessfully);
+    }
+
     private static byte[] CreateTestPcmData(int sampleCount)
     {
         var data = new byte[sampleCount * 2];

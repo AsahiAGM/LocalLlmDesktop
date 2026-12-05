@@ -397,6 +397,24 @@ public class AudioRecorder : IAudioRecorder
         return outputPath;
     }
 
+    internal static async Task<bool> WaitForSpeechStartOrTimeoutAsync(
+    Task speechStartedTask,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            await speechStartedTask.WaitAsync(
+                timeout,
+                cancellationToken);
+
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
 
     private async Task ProcessAudioQueueAsync()
     {
