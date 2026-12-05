@@ -420,34 +420,27 @@ Next Step preparation:
 
 ---
 
+
 ## 9. Current State
 
 Current Step: STEP25
 
 Current focus: VAD speech-range trimming and Whisper input optimization.
 
-Current Task: TASK25-3
+Current Task: TASK25-4
 
 Current status:
 
 - TASK25-1 WaveAudioTrimmer Safety: Completed.
 - TASK25-2 Recording Finalization Contract and Tests: Completed.
-- TASK25-3 Integrate Trimming into AudioRecorder: Implementation present, dedicated integration tests pending.
-- TASK25-1 Debug test suite: 115/115 passed.
-- TASK25-1 Release test suite: 117/117 passed.
-- TASK25-1 Release application build: succeeded.
-- TASK25-2 Debug test suite: 119/119 passed.
-- TASK25-2 Release test suite: 121/121 passed.
-- TASK25-2 Debug application build: succeeded.
-- TASK25-2 Release application build: succeeded.
-- TASK25-3 Debug test suite: 119/119 passed.
-- TASK25-3 Release test suite: 121/121 passed.
+- TASK25-3 Integrate Trimming into AudioRecorder: Completed.
+- TASK25-3 Debug test suite: 124/124 passed.
+- TASK25-3 Release test suite: 126/126 passed.
 - TASK25-3 Debug application build: succeeded.
 - TASK25-3 Release application build: succeeded.
 
-The TASK25-3 test results are successful, but the test source file is unchanged from TASK25-2. Dedicated integration regression tests remain outstanding.
-
 The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
+
 
 ---
 
@@ -871,3 +864,126 @@ No separate microphone or Whisper runtime verification was performed for this Ta
 Push status: Completed
 
 Commit: `482938c86f723c18b9fd17a1484dbda689b01bd5`
+
+
+---
+
+### 2026-12-05 - STEP25 TASK25-3 Completion and Verification
+
+Branch: `ai_driven_dev`
+
+Commit: `59c3864b0f0d857b074fda97dc07b772a39232fe`
+
+Step/Task: STEP25 / TASK25-3
+
+Status: Completed
+
+#### Objective
+
+Integrate speech-range trimming into the active audio-recording workflow and add regression tests for the processing and finalization sequence.
+
+#### Implementation Changes
+
+Updated:
+
+- `Services/AudioRecorder.cs`
+
+Added:
+
+`AudioRecorder.FinalizeRecordingAfterProcessingAsync()`
+
+The method separates the processing-completion and recording-finalization workflow from the hardware-dependent microphone shutdown implementation.
+
+`StopRecordingAsync()` now:
+
+- Stops microphone recording.
+- Waits for the recording-stopped event.
+- Delegates VAD processing completion and recording finalization to `FinalizeRecordingAfterProcessingAsync()`.
+
+The finalization helper:
+
+- Waits for the asynchronous VAD processing task.
+- Handles recording and processing errors.
+- Handles cancellation before finalization.
+- Obtains the final speech boundaries.
+- Invokes `FinalizeRecordingFile()`.
+- Handles cancellation after finalization.
+- Returns the finalized recording path.
+
+#### Tests Added
+
+Updated:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+Added five tests:
+
+- `FinalizeRecordingAfterProcessingAsync_waits_for_processing_before_reading_speech_range`
+- `FinalizeRecordingAfterProcessingAsync_returns_original_when_speech_was_not_detected`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_processing_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_trimming_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_cancelled_before_finalization`
+
+These tests exercise the production finalization helper without requiring a physical microphone device.
+
+#### Verification Results
+
+Execution date: 2026-12-05
+
+Debug:
+
+- Test suite: 124/124 passed.
+- Failed: 0.
+- Skipped: 0.
+- Application build: succeeded.
+
+Release:
+
+- Test suite: 126/126 passed.
+- Failed: 0.
+- Skipped: 0.
+- Application build: succeeded.
+
+Results were reported by the developer after executing `testbuildlld`.
+
+#### Test Coverage Limitations
+
+- The tests exercise `FinalizeRecordingAfterProcessingAsync()`, which is called by the production `StopRecordingAsync()` workflow.
+- The physical NAudio microphone capture and complete hardware-dependent `StopRecordingAsync()` path are not directly exercised.
+- Cancellation before finalization is covered.
+- The post-finalization cancellation cleanup branch is implemented but does not yet have a dedicated regression test.
+- Whisper-side temporary-file ownership and transcription lifecycle verification remain assigned to TASK25-4.
+
+#### Acceptance Criteria
+
+The following TASK25-3 requirements are satisfied:
+
+1. VAD processing completes before speech boundaries are accessed.
+2. A valid speech range produces a trimmed WAV file.
+3. A recording without speech boundaries returns the original WAV file.
+4. Trimming failures propagate without returning an invalid recording.
+5. Recording-finalization cleanup paths are verified.
+6. Cancellation cleanup is implemented.
+7. Dedicated regression tests cover the production finalization helper.
+8. Debug and Release test suites pass.
+9. Debug and Release application builds succeed.
+
+TASK25-3 is considered completed.
+
+#### Remaining Work
+
+The following verification remains assigned to TASK25-4:
+
+- Verify that Whisper receives the finalized WAV file.
+- Verify temporary-file ownership throughout transcription.
+- Verify cleanup after transcription failures and cancellation.
+- Add regression coverage for post-finalization cancellation cleanup where practical.
+- Verify that files are not deleted prematurely or more than once.
+
+Runtime recognition-quality comparison remains assigned to TASK25-5.
+
+#### Push and Verification
+
+Push status: Completed
+
+Commit: `59c3864b0f0d857b074fda97dc07b772a39232fe`

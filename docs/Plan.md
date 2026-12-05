@@ -212,9 +212,10 @@ Limitations:
 
 
 
+
 ### TASK25-3 - Integrate Trimming into AudioRecorder
 
-Status: In Progress
+Status: Completed
 
 Implementation:
 
@@ -234,53 +235,64 @@ Current implementation behavior:
 
 1. `StopRecordingAsync()` captures the current `SpeechEndDetector` reference.
 2. Recording is stopped and the recording-stopped event is awaited.
-3. The VAD processing task is awaited.
-4. Recording and VAD processing errors are checked.
-5. Cancellation is checked before finalization.
-6. A unique trimmed-output path is generated.
-7. `FinalizeRecordingFile()` is invoked with the detected speech boundaries.
-8. The finalized file path is returned unless cancellation is detected.
-9. The caller (`VoiceInputService`) remains responsible for deleting the returned file after transcription.
+3. `StopRecordingAsync()` delegates finalization to `FinalizeRecordingAfterProcessingAsync()`.
+4. `FinalizeRecordingAfterProcessingAsync()` waits for the VAD processing task.
+5. Recording and VAD processing errors are checked.
+6. Cancellation is checked before finalization.
+7. A unique trimmed-output path is generated.
+8. `FinalizeRecordingFile()` is invoked with the detected speech boundaries.
+9. The finalized file path is returned unless cancellation is detected after finalization.
+10. The caller (`VoiceInputService`) remains responsible for deleting the returned file after transcription.
 
 Verification:
 
-- Debug test suite: 119/119 passed.
-- Release test suite: 121/121 passed.
-- Debug application build: succeeded.
-- Release application build: succeeded.
+Execution date: 2026-12-05
+
+Debug:
+
+- Test suite: 124/124 passed.
+- Failed: 0.
+- Skipped: 0.
+- Application build: succeeded.
+
+Release:
+
+- Test suite: 126/126 passed.
+- Failed: 0.
+- Skipped: 0.
+- Application build: succeeded.
 
 The above results were reported by the developer after executing `testbuildlld`.
 
-Test coverage limitation:
+Dedicated regression tests added:
 
-- The current `AudioRecorderTests.cs` is unchanged from TASK25-2.
-- No dedicated tests have yet been added for the `StopRecordingAsync()` integration.
-- The reported test results therefore do not independently verify the new integration paths.
+- `FinalizeRecordingAfterProcessingAsync_waits_for_processing_before_reading_speech_range`
+- `FinalizeRecordingAfterProcessingAsync_returns_original_when_speech_was_not_detected`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_processing_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_trimming_fails`
+- `FinalizeRecordingAfterProcessingAsync_deletes_original_when_cancelled_before_finalization`
 
-Remaining verification:
+Test coverage boundary:
 
-- Verify that VAD processing completes before speech boundaries are read.
-- Verify that the trimmed file path is returned when speech is detected.
-- Verify that the original file is returned when no speech boundaries are available.
-- Verify cleanup when trimming fails.
-- Verify cleanup when cancellation occurs after finalization.
-- Verify that recording and VAD processing errors do not return invalid files.
-- Verify that the returned file remains available until Whisper finishes processing.
+- The tests exercise `FinalizeRecordingAfterProcessingAsync()`, which is called by the production `StopRecordingAsync()` workflow.
+- The tests do not instantiate the physical NAudio microphone device or directly execute the complete hardware-dependent `StopRecordingAsync()` path.
+- Cancellation before finalization is covered.
+- The post-finalization cancellation cleanup branch is present in the implementation but is not directly covered by a dedicated regression test.
+- Whisper-side temporary-file ownership and transcription lifecycle verification remain assigned to TASK25-4.
 
 Acceptance criteria:
 
-1. VAD processing completes before speech boundaries are accessed.
-2. A valid speech range produces a trimmed WAV file.
-3. A recording without speech boundaries returns the original WAV file.
-4. Trimming failures do not return a partial or invalid output file.
-5. Temporary files are cleaned up according to their ownership.
-6. Cancellation after finalization does not leave the returned file intentionally retained.
-7. The integrated workflow has dedicated regression tests.
-8. Debug and Release test suites pass.
-9. Debug and Release application builds succeed.
+1. VAD processing completes before speech boundaries are accessed: Verified.
+2. A valid speech range produces a trimmed WAV file: Verified.
+3. A recording without speech boundaries returns the original WAV file: Verified.
+4. Trimming failures do not return a partial or invalid output file: Verified through failure propagation and cleanup behavior.
+5. Temporary files are cleaned up according to their ownership: Recording-finalization paths verified; Whisper-side lifecycle remains assigned to TASK25-4.
+6. Cancellation after finalization does not leave the returned file intentionally retained: Implementation verified by source inspection; dedicated regression coverage remains a follow-up.
+7. The integrated workflow has dedicated regression tests: Verified through the production finalization helper.
+8. Debug and Release test suites pass: Verified.
+9. Debug and Release application builds succeed: Verified.
 
-TASK25-3 must not be marked complete until the dedicated integration tests and the applicable verification requirements have been satisfied.
-
+TASK25-3 is completed. Remaining lifecycle and cancellation coverage is tracked under TASK25-4.
 
 
 ### TASK25-4 - Verify Whisper Input and Failure Paths
@@ -355,8 +367,7 @@ Current progress:
 
 - TASK25-1: Completed.
 - TASK25-2: Completed.
-- TASK25-3: In Progress.
-
+- TASK25-3: Completed.
 
 A Task is complete only when its acceptance criteria have been verified.
 

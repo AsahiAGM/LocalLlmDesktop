@@ -375,9 +375,9 @@ Its responsibilities include:
 
 The VAD processing queue uses a bounded `Channel<byte[]>` with a single reader.
 
-`AudioRecorder.StopRecordingAsync()` waits for recording shutdown and the VAD processing task before accessing the detected speech boundaries.
+`AudioRecorder.StopRecordingAsync()` waits for the recording-stopped event and delegates recording finalization to `FinalizeRecordingAfterProcessingAsync()`.
 
-It then invokes `FinalizeRecordingFile()`.
+`FinalizeRecordingAfterProcessingAsync()` waits for the VAD processing task before accessing the detected speech boundaries. It then invokes `FinalizeRecordingFile()`.
 
 `FinalizeRecordingFile()` defines the recording-finalization contract:
 
