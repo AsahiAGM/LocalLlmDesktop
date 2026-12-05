@@ -12,18 +12,30 @@ public sealed class VoiceInputService : IVoiceInputService
     private readonly IAudioRecorder _audioRecorder;
     private readonly IWhisperService _whisperService;
     private readonly ILogger<VoiceInputService>? _logger;
+    private readonly Action<string?> _deleteAudioFile;
 
     public VoiceInputService(
         IAudioRecorder audioRecorder,
         IWhisperService whisperService,
         ILogger<VoiceInputService>? logger = null)
+        : this(audioRecorder, whisperService, logger, TryDeleteFile)
+    {
+    }
+
+    internal VoiceInputService(
+        IAudioRecorder audioRecorder,
+        IWhisperService whisperService,
+        ILogger<VoiceInputService>? logger,
+        Action<string?> deleteAudioFile)
     {
         ArgumentNullException.ThrowIfNull(audioRecorder);
         ArgumentNullException.ThrowIfNull(whisperService);
+        ArgumentNullException.ThrowIfNull(deleteAudioFile);
 
         _audioRecorder = audioRecorder;
         _whisperService = whisperService;
         _logger = logger;
+        _deleteAudioFile = deleteAudioFile;
     }
 
     public async Task RunAsync(
@@ -106,7 +118,7 @@ public sealed class VoiceInputService : IVoiceInputService
                 }
                 finally
                 {
-                    TryDeleteFile(audioFilePath);
+                    _deleteAudioFile(audioFilePath);
                 }
             }
         }

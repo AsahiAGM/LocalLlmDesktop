@@ -265,7 +265,8 @@ public class AudioRecorder : IAudioRecorder
         Task processingTask,
         Exception? recordingError,
         SpeechEndDetector speechEndDetector,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string?>? deleteFile = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
         ArgumentNullException.ThrowIfNull(processingTask);
@@ -283,10 +284,11 @@ public class AudioRecorder : IAudioRecorder
         }
 
         var error = recordingError ?? processingError;
+        var delete = deleteFile ?? TryDeleteFile;
 
         if (error is not null)
         {
-            TryDeleteFile(inputPath);
+            delete(inputPath);
 
             throw new InvalidOperationException(
                 "An error occurred while recording or processing audio.",
@@ -295,7 +297,7 @@ public class AudioRecorder : IAudioRecorder
 
         if (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteFile(inputPath);
+            delete(inputPath);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -311,12 +313,13 @@ public class AudioRecorder : IAudioRecorder
                 inputPath,
                 outputPath,
                 speechEndDetector.SpeechStart,
-                speechEndDetector.SpeechEnd);
+                speechEndDetector.SpeechEnd,
+                delete);
         }
         catch
         {
             // The finalized file will not be returned to the caller.
-            TryDeleteFile(inputPath);
+            delete(inputPath);
             throw;
         }
 
@@ -324,7 +327,7 @@ public class AudioRecorder : IAudioRecorder
         // If cancellation was requested during trimming, delete the result.
         if (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteFile(finalizedPath);
+            delete(finalizedPath);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -342,7 +345,8 @@ public class AudioRecorder : IAudioRecorder
         string inputPath,
         string outputPath,
         TimeSpan? speechStart,
-        TimeSpan? speechEnd)
+        TimeSpan? speechEnd,
+        Action<string?>? deleteFile = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -369,7 +373,7 @@ public class AudioRecorder : IAudioRecorder
             TimeSpan.FromMilliseconds(200));
 
         // Transfer ownership to the caller only after trimming succeeds.
-        TryDeleteFile(inputPath);
+        (deleteFile ?? TryDeleteFile)(inputPath);
 
         return outputPath;
     }

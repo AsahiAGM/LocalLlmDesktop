@@ -230,7 +230,7 @@ public class AudioRecorderTests
     }
 
     [Fact]
-    public async Task FinalizeRecordingAfterProcessingAsync_deletes_original_when_trimming_fails()
+    public async Task FinalizeRecordingAfterProcessingAsync_deletes_original_once_when_trimming_fails()
     {
         using var temp = new TemporaryDirectory();
 
@@ -252,14 +252,33 @@ public class AudioRecorderTests
 
         detector.Process(new byte[16000]);
 
+        var deletedPaths = new List<string>();
+
+        Action<string?> deleteFile = path =>
+        {
+            if (path is null)
+            {
+                return;
+            }
+
+            deletedPaths.Add(path);
+
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        };
+
         await Assert.ThrowsAsync<NotSupportedException>(
             () => AudioRecorder.FinalizeRecordingAfterProcessingAsync(
                 inputPath,
                 Task.CompletedTask,
                 null,
                 detector,
-                CancellationToken.None));
+                CancellationToken.None,
+                deleteFile));
 
+        Assert.Equal(new[] { inputPath }, deletedPaths);
         Assert.False(File.Exists(inputPath));
     }
 
@@ -287,6 +306,69 @@ public class AudioRecorderTests
                 cancellationTokenSource.Token));
 
         Assert.False(File.Exists(inputPath));
+    }
+
+    [Fact]
+    public async Task FinalizeRecordingAfterProcessingAsync_deletes_finalized_file_once_when_cancelled_after_finalization()
+    {
+        using var temp = new TemporaryDirectory();
+
+        var inputPath = Path.Combine(temp.Path, "input.wav");
+
+        CreateWaveFile(inputPath, CreateTestPcmData(32000));
+
+        var detector = new SpeechEndDetector(
+            new StubVadService(
+                new[]
+                {
+                    new SpeechSegment(
+                        TimeSpan.FromMilliseconds(100),
+                        TimeSpan.FromMilliseconds(300))
+                }));
+
+        detector.Process(new byte[16000]);
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        var deletedPaths = new List<string>();
+
+        Action<string?> deleteFile = path =>
+        {
+            if (path is null)
+            {
+                return;
+            }
+
+            deletedPaths.Add(path);
+
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            // 元ファイル削除後にキャンセルする。
+            // この時点ではトリミング済みファイルが生成されている。
+            if (path == inputPath)
+            {
+                cancellationTokenSource.Cancel();
+            }
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                inputPath,
+                Task.CompletedTask,
+                null,
+                detector,
+                cancellationTokenSource.Token,
+                deleteFile));
+
+        Assert.Equal(2, deletedPaths.Count);
+        Assert.Equal(inputPath, deletedPaths[0]);
+        Assert.NotEqual(inputPath, deletedPaths[1]);
+
+        Assert.False(File.Exists(inputPath));
+        Assert.False(File.Exists(deletedPaths[1]));
     }
 
     private static byte[] CreateTestPcmData(int sampleCount)
