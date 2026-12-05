@@ -423,16 +423,21 @@ public class VoiceInputServiceTests
             throw new NotSupportedException();
         }
 
-        public Task<string> RecordUntilSilenceAsync(
+        public async Task<AudioRecordingResult> RecordUntilSilenceAsync(
             CancellationToken cancellationToken)
         {
-            return AudioRecorder.FinalizeRecordingAfterProcessingAsync(
-                _inputPath,
-                Task.CompletedTask,
-                null,
-                _detector,
-                cancellationToken,
-                _deleteFile);
+            var outputPath =
+                await AudioRecorder.FinalizeRecordingAfterProcessingAsync(
+                    _inputPath,
+                    Task.CompletedTask,
+                    null,
+                    _detector,
+                    cancellationToken,
+                    _deleteFile);
+
+            return new AudioRecordingResult(
+                outputPath,
+                HasSpeech: true);
         }
     }
     
@@ -469,7 +474,7 @@ public class VoiceInputServiceTests
             throw new NotSupportedException();
         }
 
-        public async Task<string> RecordUntilSilenceAsync(
+        public async Task<AudioRecordingResult> RecordUntilSilenceAsync(
             CancellationToken cancellationToken)
         {
             if (_recordingError is not null)
@@ -481,7 +486,9 @@ public class VoiceInputServiceTests
 
             if (callCount == 1)
             {
-                return _audioFilePath;
+                return new AudioRecordingResult(
+                    _audioFilePath,
+                    HasSpeech: true);
             }
 
             if (callCount == 2)
@@ -493,7 +500,9 @@ public class VoiceInputServiceTests
                 Timeout.Infinite,
                 cancellationToken);
 
-            return string.Empty;
+            return new AudioRecordingResult(
+                string.Empty,
+                HasSpeech: false);
         }
     }
 
