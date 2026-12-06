@@ -563,23 +563,32 @@ Next Step preparation:
 
 ## 9. Current State
 
-Current Step: STEP25
+Current Step: No active Step.
 
-Current focus: VAD speech-range trimming and Whisper input optimization.
+Last completed Step: STEP25
 
-Current Task: TASK25-4
+Current focus: No active Task has been assigned.
 
 Current status:
 
-- TASK25-1 WaveAudioTrimmer Safety: Completed.
-- TASK25-2 Recording Finalization Contract and Tests: Completed.
-- TASK25-3 Integrate Trimming into AudioRecorder: Completed.
-- TASK25-3 Debug test suite: 124/124 passed.
-- TASK25-3 Release test suite: 126/126 passed.
-- TASK25-3 Debug application build: succeeded.
-- TASK25-3 Release application build: succeeded.
+- STEP25: Completed.
+- TASK25-1 through TASK25-6: Completed.
+
+Latest verification:
+
+- Debug test suite: 143/143 passed.
+- Release test suite: 145/145 passed.
+- Debug application build: succeeded.
+- Release application build: succeeded.
+
+Latest Push:
+
+- Branch: `ai_driven_dev`
+- Commit: `9eb84ef8cb0914e2f654309088a50aa393adc717`
 
 The active task sequence and acceptance criteria are defined exclusively in `Plan.md`.
+
+No subsequent Step is declared by this completion record.
 
 
 ---
@@ -1283,3 +1292,237 @@ No implementation changes were made as part of this decision.
 
 TASK25-5 remains Completed.
 
+---
+
+### 2026-12-06 - STEP25 TASK25-6 Completion and Verification
+
+Branch: `ai_driven_dev`
+
+Commit: `9eb84ef8cb0914e2f654309088a50aa393adc717`
+
+Commit message: `task25-6 test update`
+
+Step/Task: STEP25 / TASK25-6
+
+Status: Completed
+
+#### Objective
+
+Define and implement the recording lifecycle when recording starts but speech is never detected.
+
+#### Implementation Changes
+
+Updated:
+
+- `Services/AudioRecorder.cs`
+
+The implementation introduces an initial-silence timeout independent of the existing post-speech silence duration.
+
+Configuration:
+
+- Initial-silence timeout: 10 seconds by default.
+- Post-speech silence duration: 1,500 ms by default.
+
+`WaitForSpeechStartOrTimeoutAsync()` uses `Task.WhenAny()` to distinguish speech-start completion from timeout completion.
+
+When the speech-start task completes first, the original task is awaited so that its exceptions propagate.
+
+When the timeout task completes first, the recording is stopped through the normal shutdown workflow.
+
+`WaitForSpeechAndStopAsync()` handles the two recording termination paths:
+
+- Initial-silence timeout: stop recording and return `HasSpeech: false`.
+- Speech detected: wait for post-speech silence and then stop recording.
+
+#### Exception Handling
+
+The previous `Task.WaitAsync(timeout, cancellationToken)` implementation caught `TimeoutException` without distinguishing whether it originated from the timeout mechanism or the speech-start task.
+
+The implementation was changed to use `Task.WhenAny()`.
+
+The original speech-start task is awaited when it completes first.
+
+This ensures that:
+
+- `InvalidOperationException` from speech-start processing propagates.
+- `TimeoutException` from speech-start processing propagates.
+- Cancellation of the timeout task propagates.
+- A normal initial-silence timeout returns `false`.
+
+#### Tests Added
+
+Updated:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+Added:
+
+- `WaitForSpeechStartOrTimeoutAsync_propagates_invalid_operation_exception`
+- `WaitForSpeechStartOrTimeoutAsync_propagates_timeout_exception_from_speech_task`
+- `WaitForSpeechStartOrTimeoutAsync_propagates_cancellation`
+
+The existing tests cover timeout behavior, speech-start behavior, post-speech silence, recording termination, and cancellation.
+
+#### Verification Results
+
+Execution date: 2026-12-06
+
+Debug:
+
+- Application build: succeeded.
+- Test suite: 143/143 passed.
+- Failed: 0.
+- Skipped: 0.
+
+Release:
+
+- Application build: succeeded.
+- Test suite: 145/145 passed.
+- Failed: 0.
+- Skipped: 0.
+
+The Debug and Release test counts differ. The reason was not investigated and is not inferred here.
+
+The results were reported by the developer after executing `testbuildlld`.
+
+#### Runtime Verification
+
+The user reported:
+
+- Recording terminated after the initial-silence timeout.
+- A WAV file was generated in `audio-diagnostics`.
+- The resulting recording was processed as silent audio.
+- The voice-input mode continued after the no-speech recording.
+- Recording automatically terminated after speech followed by the configured silence duration.
+
+These observations do not establish Whisper recognition accuracy or behavior under arbitrary noise conditions.
+
+#### Known Implementation Characteristics
+
+`Task.WhenAny()` does not guarantee which task is selected when the speech-start task and timeout task complete at nearly the same time.
+
+The implementation follows the selected task.
+
+The timeout `Task.Delay()` is not explicitly cancelled when the speech-start task completes first. It may remain pending until its configured duration expires.
+
+This is accepted under the current configuration and is not treated as a defect.
+
+Cancellation-versus-speech-start race priority is not explicitly defined.
+
+#### Acceptance Criteria
+
+1. Initial-silence timeout is implemented independently of post-speech silence: Verified.
+2. Initial-silence timeout defaults to 10 seconds: Verified.
+3. Initial-silence termination stops recording: Verified.
+4. Existing post-speech silence behavior is preserved: Verified.
+5. Cancellation and processing exceptions propagate: Verified.
+6. Speech-start `TimeoutException` propagates without being mistaken for a normal timeout: Verified.
+7. Debug and Release test suites pass: Verified by developer report.
+8. Debug and Release application builds succeed: Verified by developer report.
+9. Initial-silence runtime behavior is verified: Verified by user report.
+10. Post-speech automatic termination is verified: Verified by user report.
+11. Changes are pushed to GitHub: Verified.
+
+TASK25-6 is completed.
+
+---
+
+### 2026-12-06 - STEP25 Completion
+
+Completion date: 2026-12-06
+
+Status: Completed
+
+#### Objective
+
+Apply VAD-detected speech boundaries to the WAV file passed to Whisper.
+
+Remove unnecessary silence before and after speech while preserving natural pauses within a speech segment.
+
+Improve Whisper input handling without redesigning the existing voice-input architecture.
+
+#### Completed Tasks
+
+- TASK25-1 - WaveAudioTrimmer Safety
+- TASK25-2 - Recording Finalization Contract and Tests
+- TASK25-3 - Integrate Trimming into AudioRecorder
+- TASK25-4 - Verify Whisper Input and Failure Paths
+- TASK25-5 - Runtime Verification
+- TASK25-6 - Initial Silence Behavior Evaluation
+
+#### Completion Results
+
+The completed implementation supports:
+
+- Safe WAV trimming.
+- VAD-based speech boundary detection.
+- Recording finalization after VAD processing.
+- Temporary-file ownership and cleanup.
+- Whisper input handoff.
+- Cancellation and exception handling.
+- Initial-silence automatic termination.
+- Independent initial-silence and post-speech silence conditions.
+
+#### Build and Test Results
+
+Latest reported verification:
+
+Debug:
+
+- Application build: succeeded.
+- Test suite: 143/143 passed.
+- Failed: 0.
+- Skipped: 0.
+
+Release:
+
+- Application build: succeeded.
+- Test suite: 145/145 passed.
+- Failed: 0.
+- Skipped: 0.
+
+The Debug and Release test counts differ. The reason was not investigated.
+
+#### Runtime Verification
+
+The planned physical microphone and Whisper runtime verification was completed under TASK25-5.
+
+The additional initial-silence runtime verification was completed under TASK25-6.
+
+The user reported successful verification of initial-silence termination, silent WAV generation, continued voice-input operation, and post-speech automatic termination.
+
+Whisper recognition accuracy was not quantitatively evaluated.
+
+#### Remaining Limitations
+
+The following areas were not established by the completed verification:
+
+- Quantitative improvement in Whisper recognition accuracy.
+- Compatibility with different microphones and input levels.
+- Stability under substantial environmental noise.
+- Long-duration recording stability.
+- Complete sample-level preservation of every recording boundary.
+- Priority behavior when cancellation and speech-start completion race.
+- Explicit cancellation of the timeout delay after speech starts.
+
+These limitations do not invalidate the completed acceptance criteria of STEP25.
+
+#### Push Information
+
+Latest TASK25-6 commit:
+
+- Branch: `ai_driven_dev`
+- Commit: `9eb84ef8cb0914e2f654309088a50aa393adc717`
+- Message: `task25-6 test update`
+
+The commit was independently confirmed on the remote branch.
+
+#### Completion Decision
+
+All six Tasks have completed their defined implementation, automated verification, and runtime verification requirements.
+
+The initial-silence recording behavior that previously prevented STEP25 completion has been implemented and verified.
+
+STEP25 is therefore considered Completed.
+
+No subsequent Step or additional task is defined by this completion record.

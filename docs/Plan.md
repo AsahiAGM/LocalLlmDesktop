@@ -5,12 +5,36 @@
 
 **STEP25 - Voice Input Segmentation and Whisper Input Optimization**
 
-Status: In Progress
+Status: Completed
 
-TASK25-1 through TASK25-5 are completed.
+TASK25-1 through TASK25-6 are completed.
 
-STEP25 completion is pending the disposition of the
-no-speech recording termination behavior described in Section 6.
+STEP25 implementation, automated regression testing,
+and planned runtime verification are complete.
+
+### Objective
+
+Apply VAD-detected speech boundaries to the WAV file passed to Whisper.
+
+Remove unnecessary silence before and after speech while preserving natural pauses within a speech segment.
+
+Improve Whisper input quality without redesigning the existing voice-input architecture.
+
+### Completion Summary
+
+The completed work includes:
+
+- Safe WAV trimming and output-file ownership.
+- Speech range and padding calculations.
+- Recording completion and VAD processing finalization.
+- Whisper input file handling and temporary-file ownership.
+- Physical microphone and Whisper CUDA runtime verification.
+- Initial-silence automatic recording termination.
+- Independent initial-silence and post-speech silence conditions.
+- Cancellation and exception handling.
+- Automated regression testing and runtime verification.
+
+The completion record is maintained in `development_log.md`.
 
 ### Objective
 
@@ -23,12 +47,19 @@ Improve Whisper input quality without redesigning the existing voice-input archi
 
 ## 2. Current Implementation State
 
-The following points have been confirmed from the current source code and regression tests:
+The following points have been confirmed from the current source code,
+automated regression tests, and reported runtime verification:
 
 - `AudioRecorder` records microphone input as a temporary WAV file.
 - The recording format is PCM, 16 kHz, 16-bit, mono.
 - Captured PCM data is queued for asynchronous VAD processing.
 - `SpeechEndDetector` tracks the earliest detected speech start and latest detected speech end.
+- `AudioRecorder` waits for speech detection or the initial-silence timeout.
+- The default initial-silence timeout is 10 seconds.
+- The initial-silence timeout is independent of the post-speech silence duration.
+- The default post-speech silence duration is 1,500 ms.
+- When speech is detected, recording termination continues to use the existing post-speech silence detection.
+- When speech is not detected before the initial-silence timeout, recording is stopped and the original WAV file is returned with `HasSpeech: false`.
 - `AudioRecorder.StopRecordingAsync()` waits for recording shutdown.
 - `AudioRecorder.FinalizeRecordingAfterProcessingAsync()` waits for VAD processing to complete before accessing speech boundaries.
 - `AudioRecorder.FinalizeRecordingFile()` returns the original recording when no speech boundaries are available.
@@ -40,12 +71,11 @@ The following points have been confirmed from the current source code and regres
 - Recording finalization failures do not pass invalid or partial files to Whisper.
 - Empty transcription results are handled without invoking the transcription callback.
 - Regression tests verify temporary-file cleanup ownership and deletion behavior.
+- Cancellation and VAD processing exceptions are distinguished from normal silence termination.
 
-TASK25-1 through TASK25-4 have completed their implementation
-and automated regression-test requirements.
+TASK25-1 through TASK25-4 completed the implementation and automated regression-test requirements.
 
-TASK25-5 has completed the planned physical microphone and
-Whisper runtime verification.
+TASK25-5 completed the planned physical microphone and Whisper runtime verification.
 
 Runtime verification confirmed:
 
@@ -58,17 +88,21 @@ Runtime verification confirmed:
 
 The recordings became shorter after trimming.
 
-However, the runtime results do not establish that transcription
-accuracy improved. Whisper recognition errors were observed
-both before and after trimming.
+However, the runtime results do not establish that transcription accuracy improved. Whisper recognition errors were observed both before and after trimming.
 
-The behavior when recording starts and no speech is ever detected
-remains unresolved. See Section 6.
+TASK25-6 completed the initial-silence behavior evaluation and implementation.
 
-These statements distinguish source-level behavior, automated
-test coverage, and actual runtime observations.
+Runtime verification confirmed:
 
-These statements describe the inspected implementation and verified automated test coverage, not the intended final behavior.
+- Recording termination when no speech is detected within the initial-silence timeout.
+- Generation of a WAV file for the initial-silence case.
+- Processing of the resulting recording as silent audio.
+- Continued operation of the voice-input mode after the no-speech recording.
+- Automatic recording termination after speech followed by the configured post-speech silence.
+
+The runtime verification does not establish Whisper recognition accuracy, compatibility with other microphones, or stability under arbitrary environmental noise.
+
+These statements distinguish source-level behavior, automated test coverage, and reported runtime observations.
 
 
 ## 3. Scope
@@ -681,14 +715,158 @@ TASK25-5 is completed.
 
 ### TASK25-6 - Initial Silence Behavior Evaluation
 
-Status: Pending
+Status: Completed
 
 Objective:
 
-Evaluate the expected recording behavior when recording starts
-but no speech is detected.
+Define and implement the recording lifecycle when recording starts but speech is never detected.
 
-This Task begins with requirement clarification, not implementation.
+#### Implementation
+
+Updated:
+
+- `Services/AudioRecorder.cs`
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+The implementation introduces an initial-silence timeout independent of the existing post-speech silence duration.
+
+Configuration:
+
+- Initial-silence timeout: 10 seconds by default.
+- Post-speech silence duration: 1,500 ms by default.
+- Both values are managed independently.
+- Non-positive timeout values are rejected with `ArgumentOutOfRangeException`.
+
+`WaitForSpeechStartOrTimeoutAsync()` waits for either speech detection or the initial-silence timeout.
+
+The implementation uses `Task.WhenAny()` to distinguish the two completion paths.
+
+When the speech-start task completes first, the original task is awaited so that its exceptions propagate.
+
+When the timeout task completes first, the recording proceeds through the normal stop and finalization workflow.
+
+#### Recording Behavior
+
+1. Recording starts and microphone input is captured.
+2. Captured PCM data is queued for asynchronous VAD processing.
+3. The recording workflow waits for speech detection or the initial-silence timeout.
+4. If no speech is detected before the timeout, recording is stopped.
+5. The original recording WAV is returned with `HasSpeech: false`.
+6. If speech is detected, the workflow waits for the existing post-speech silence detection.
+7. Recording is stopped and finalized after the post-speech silence condition is satisfied.
+
+The initial-silence timeout does not replace or modify the existing post-speech silence behavior.
+
+#### Exception and Cancellation Handling
+
+- Initial-silence timeout is treated as a normal recording termination condition.
+- VAD processing exceptions propagate instead of being interpreted as an initial-silence timeout.
+- A `TimeoutException` originating from the speech-start task propagates as an exception.
+- Cancellation propagates through the recording workflow.
+- The recording cleanup path is executed when the recording workflow fails or is cancelled.
+
+#### Automated Tests
+
+Updated:
+
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+Additional tests:
+
+- `WaitForSpeechStartOrTimeoutAsync_propagates_invalid_operation_exception`
+- `WaitForSpeechStartOrTimeoutAsync_propagates_timeout_exception_from_speech_task`
+- `WaitForSpeechStartOrTimeoutAsync_propagates_cancellation`
+
+The existing tests also verify:
+
+- Returning `false` when the initial-silence timeout occurs.
+- Returning `true` when speech starts before the timeout.
+- Not applying the initial-silence timeout after speech has started.
+- Stopping recording when the initial-silence timeout occurs.
+- Waiting for post-speech silence after speech starts.
+- Propagating cancellation before speech starts.
+- Propagating speech-start processing errors.
+
+#### Verification Results
+
+Execution date: 2026-12-06
+
+Debug:
+
+- Application build: succeeded.
+- Test suite: 143/143 passed.
+- Failed: 0.
+- Skipped: 0.
+
+Release:
+
+- Application build: succeeded.
+- Test suite: 145/145 passed.
+- Failed: 0.
+- Skipped: 0.
+
+The Debug and Release test counts differ. The reason was not investigated and is therefore not inferred here.
+
+The results were reported by the developer after executing `testbuildlld`.
+
+#### Runtime Verification
+
+The user reported successful verification of the following:
+
+- Recording terminates after the initial-silence timeout.
+- A WAV file is generated in `audio-diagnostics`.
+- The generated recording is processed as silent audio.
+- The voice-input mode continues after the no-speech recording.
+- Recording automatically terminates after speech followed by the configured silence duration.
+
+The runtime verification does not establish Whisper recognition accuracy or the internal behavior of the recognition model for all silent-audio inputs.
+
+#### Known Implementation Characteristics
+
+`Task.WhenAny()` does not guarantee which task is selected when the speech-start task and timeout task complete at nearly the same time.
+
+The implementation follows the task selected by `Task.WhenAny()`.
+
+When the speech-start task is selected, the original task is awaited and its result or exception is propagated.
+
+When the timeout task is selected, that task is awaited. Cancellation of the timeout task therefore propagates as an exception.
+
+When the speech-start task completes first, the timeout `Task.Delay()` is not explicitly cancelled and may remain pending until its configured duration expires.
+
+This is an accepted implementation characteristic under the current timeout configuration. It is not treated as a defect at this stage.
+
+Cancellation-versus-speech-start race priority is not explicitly defined.
+
+#### Push and Verification
+
+Branch: `ai_driven_dev`
+
+Modified files:
+
+- `Services/AudioRecorder.cs`
+- `tests/LocalLlmDesktop.Tests/AudioRecorderTests.cs`
+
+Push status: Completed
+
+Commit: `9eb84ef8cb0914e2f654309088a50aa393adc717`
+
+Commit message: `task25-6 test update`
+
+#### Acceptance Criteria
+
+1. Initial-silence timeout is implemented independently of post-speech silence: Verified.
+2. Initial-silence timeout defaults to 10 seconds: Verified.
+3. Initial-silence termination stops recording: Verified.
+4. Post-speech silence behavior remains intact: Verified.
+5. Cancellation and processing exceptions are propagated: Verified.
+6. Speech-start `TimeoutException` is not misinterpreted as an initial-silence timeout: Verified.
+7. Debug and Release test suites pass: Verified by developer report.
+8. Debug and Release application builds succeed: Verified by developer report.
+9. Initial-silence runtime behavior is verified: Verified by user report.
+10. Post-speech automatic termination is verified: Verified by user report.
+11. Changes are pushed to the project branch: Verified.
+
+TASK25-6 is completed.
 
 #### Initial Evaluation
 
@@ -735,46 +913,55 @@ At minimum, distinguish:
 TASK25-6 must not be marked Completed until the agreed
 behavior has been implemented, if necessary, and verified.
 
+## 6. Initial-Silence and No-Speech Recording Behavior
 
+Initial silence and post-speech silence are separate recording termination conditions.
 
-## 6. Known Separate Behavior: No-Speech Recording
+### Initial-Silence Timeout
 
-The current `RecordUntilSilenceAsync()` waits for
-`_silenceDetected`.
+`AudioRecorder` waits for speech detection or the initial-silence timeout.
 
-The completion signal is produced when
-`SpeechEndDetector.Process()` detects the end of a speech segment.
+The default initial-silence timeout is 10 seconds.
 
-When speech has never been detected,
-`SpeechActivityTracker.Process()` returns `false` for silent frames.
+The timeout is independent of the post-speech silence duration.
 
-Consequently:
+When speech is not detected before the initial-silence timeout:
 
-- `SpeechEndDetector.Process()` does not report speech termination.
-- `ProcessAudioQueueAsync()` does not complete `_silenceDetected`.
-- `RecordUntilSilenceAsync()` continues waiting until cancellation
-  or another error occurs.
+- Recording is stopped.
+- VAD processing is finalized through the normal recording shutdown workflow.
+- The original recording WAV is returned without trimming because no speech boundaries are available.
+- The recording result has `HasSpeech: false`.
 
-This behavior is confirmed by source inspection.
+### Post-Speech Silence
 
-However, a physical microphone test with silence-only input
-has not been performed.
+When speech is detected:
 
-This behavior must not be confused with the verified case where
-speech is detected and recording terminates after subsequent silence.
+- The initial-silence timeout no longer determines recording termination.
+- The existing post-speech silence detection remains active.
+- The default required post-speech silence duration is 1,500 ms.
+- Recording stops after the post-speech silence condition is satisfied.
 
-Status:
+### Exception and Cancellation Behavior
 
-- Source-level behavior: Confirmed.
-- Silence-only runtime verification: Not performed.
-- Required correction: Not yet decided.
-- Implementation change: Not performed.
+- Initial-silence timeout is a normal recording termination condition.
+- VAD processing errors are propagated as exceptions.
+- Exceptions originating from the speech-start task are not treated as normal timeout results.
+- Cancellation is propagated through the recording workflow.
+- Recording cleanup is performed on failure and cancellation paths.
 
-STEP25 completion remains pending until this behavior is
-explicitly evaluated and its disposition is recorded.
+### Verification Status
 
-Do not introduce a timeout or recording workflow redesign
-as part of unrelated documentation maintenance.
+- Initial-silence timeout implementation: Completed.
+- Post-speech silence behavior: Preserved.
+- Automated regression tests: Passed in Debug and Release.
+- Initial-silence runtime verification: Completed.
+- Post-speech automatic termination runtime verification: Completed.
+
+The generated no-speech WAV is handled by the subsequent voice-input and transcription workflow.
+
+The verification does not establish Whisper recognition accuracy for arbitrary silent or noisy recordings.
+
+STEP25 no longer has an unresolved no-speech recording termination requirement.
 
 ## 7. Verification Requirements
 
@@ -817,12 +1004,16 @@ Current progress:
 - TASK25-3: Completed.
 - TASK25-4: Completed.
 - TASK25-5: Completed.
-- TASK25-6: Pending.
+- TASK25-6: Completed.
 
-STEP25 status: In Progress.
+STEP25 status: Completed.
 
-TASK25-1 through TASK25-5 are complete.
-STEP25 completion is pending TASK25-6.
+All STEP25 implementation, automated regression testing,
+and planned runtime verification requirements are complete.
+
+The completion record is maintained in `development_log.md`.
+
+A subsequent Step or additional development task must be defined separately according to the project management rules.
 
 ---
 

@@ -368,12 +368,30 @@ Its responsibilities include:
 - Use PCM, 16 kHz, 16-bit, mono format.
 - Queue captured PCM data for asynchronous VAD processing.
 - Detect speech activity and speech termination.
+- Wait for speech detection or the initial-silence timeout.
+- Stop recording when the initial-silence timeout expires without speech.
+- Wait for post-speech silence after speech has been detected.
 - Coordinate recording shutdown and VAD queue completion.
 - Obtain the final speech boundaries after VAD processing completes.
 - Finalize the recording using the detected speech boundaries.
 - Return the finalized recording file to the caller.
 
 The VAD processing queue uses a bounded `Channel<byte[]>` with a single reader.
+
+The recording workflow uses two independent silence-related durations:
+
+| Setting | Default |
+|---|---:|
+| Initial-silence timeout | 10 seconds |
+| Required post-speech silence duration | 1,500 ms |
+
+The initial-silence timeout determines how long recording waits for the first detected speech activity.
+
+When speech is not detected before this timeout, `AudioRecorder` stops recording and returns the original WAV file with `HasSpeech: false`.
+
+When speech is detected, the initial-silence timeout no longer determines recording termination. The existing post-speech silence detection remains responsible for ending the recording.
+
+Cancellation and VAD processing errors are handled separately from normal silence termination and propagate through the recording workflow.
 
 `AudioRecorder.StopRecordingAsync()` waits for the recording-stopped event and delegates recording finalization to `FinalizeRecordingAfterProcessingAsync()`.
 
@@ -473,7 +491,6 @@ The current implementation deletes the returned audio file in its `finally` bloc
 
 Consequently, the returned recording file is currently treated as a temporary file whose cleanup is owned by `VoiceInputService`.
 
-
 #### Current Audio Input Flow
 
 The current implementation follows this sequence:
@@ -483,15 +500,21 @@ The current implementation follows this sequence:
 3. Captured PCM data is written to the original WAV file.
 4. PCM data is queued for asynchronous VAD processing.
 5. `SpeechEndDetector` detects speech activity and tracks speech boundaries.
-6. `AudioRecorder` stops recording and waits for the recording-stopped event.
-7. `AudioRecorder` waits for the VAD processing task to complete.
-8. `AudioRecorder` obtains the final speech boundaries.
-9. `AudioRecorder.FinalizeRecordingFile()` finalizes the recording.
-10. When speech boundaries are available, `WaveAudioTrimmer` creates the trimmed WAV file.
-11. When speech boundaries are unavailable, the original WAV file is returned.
-12. `AudioRecorder.StopRecordingAsync()` returns the finalized file path.
-13. `VoiceInputService` passes the file to `WhisperService`.
-14. `VoiceInputService` attempts to delete the temporary file in its `finally` block.
+6. `AudioRecorder` waits for speech detection or the initial-silence timeout.
+7. If speech is not detected before the initial-silence timeout, recording is stopped.
+8. If speech is detected, `AudioRecorder` waits for the post-speech silence condition.
+9. `AudioRecorder` waits for the recording-stopped event and VAD processing completion.
+10. `AudioRecorder` obtains the final speech boundaries.
+11. `AudioRecorder.FinalizeRecordingFile()` finalizes the recording.
+12. When speech boundaries are available, `WaveAudioTrimmer` creates the trimmed WAV file.
+13. When speech boundaries are unavailable, the original WAV file is returned.
+14. `AudioRecorder` returns the recording result to the caller.
+15. `VoiceInputService` passes the finalized recording file to `WhisperService`.
+16. `VoiceInputService` attempts to delete the temporary file in its `finally` block.
+
+The no-speech path returns the original recording without trimming.
+
+The speech path retains the existing VAD-based trimming behavior and 200 ms leading and trailing padding.
 
 ### 6.5 Speech Synthesis
 
