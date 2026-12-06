@@ -51,6 +51,7 @@ The project is a Windows desktop application for local LLM interaction with inte
 Refer to `Architecture.md` for the actual implementation structure and dependency boundaries.
 
 
+
 ## 3. Mandatory Documentation Reading Order
 
 At the beginning of a new development context, read the following files in order:
@@ -58,8 +59,9 @@ At the beginning of a new development context, read the following files in order
 1. `docs/documentManager.md`
 2. `docs/prompt.md`
 3. `docs/Architecture.md`
-4. `docs/Plan.md`
-5. `docs/development_log.md`
+4. `docs/Roadmap.md`
+5. `docs/Plan.md`
+6. `docs/development_log.md`
 
 Each document has a different responsibility.
 
@@ -67,11 +69,14 @@ Each document has a different responsibility.
 |---|---|
 | documentManager.md | Documentation responsibilities and maintenance rules |
 | prompt.md | AI behavior, development rules, and continuity |
-| Architecture.md | Actual system architecture |
-| Plan.md | Current development objectives and task order |
+| Architecture.md | Actual implemented architecture |
+| Roadmap.md | Long-term development direction and phase order |
+| Plan.md | Active Step and executable Task sequence |
 | development_log.md | Historical implementation and verification records |
 
-The current `Plan.md` is the authoritative source for the active Step and Task sequence.
+`Roadmap.md` defines the long-term development direction and recommended phase order.
+
+`Plan.md` is the authoritative source for the active Step and its Task sequence.
 
 `development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
 
@@ -79,16 +84,18 @@ The current `Plan.md` is the authoritative source for the active Step and Task s
 
 If the documents conflict:
 
-1. Verify the actual source code and test results.
-2. Follow `Plan.md` for the current development order.
-3. Follow `prompt.md` for AI behavior and development rules.
-4. Use `Architecture.md` to understand actual component responsibilities and dependencies.
-5. Use `development_log.md` to understand historical decisions and explain discrepancies.
-6. Update the document responsible for the inconsistent information.
+1. Verify actual source code and test results for implementation facts.
+2. Follow `Plan.md` for the active Step and Task sequence.
+3. Follow `Roadmap.md` for long-term priorities and phase dependencies.
+4. Follow `prompt.md` for AI behavior and development rules.
+5. Use `Architecture.md` to understand actual component responsibilities and dependencies.
+6. Use `development_log.md` to understand historical decisions and explain discrepancies.
+7. Update the document responsible for the inconsistent information.
 
 Never silently combine contradictory instructions.
 
 The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
+
 
 ## 4. Repository and Branch Rules
 
@@ -279,6 +286,26 @@ When a task reveals a necessary additional task:
 
 Do not rewrite the entire plan for minor implementation details.
 
+
+### Roadmap and Plan Relationship
+
+`Roadmap.md` defines the long-term development phases and their recommended order.
+
+`Plan.md` defines only the currently active Step.
+
+Before starting a new Step:
+
+1. Confirm that the previous Step is complete.
+2. Review the relevant phase and dependencies in `Roadmap.md`.
+3. Confirm that the proposed Step does not violate the approved implementation order.
+4. Define its objective, scope, Task sequence, and acceptance criteria in `Plan.md`.
+5. Record material plan changes in `development_log.md`.
+
+Do not copy the entire Roadmap into `Plan.md`.
+
+Do not start a future phase merely because it appears in the Roadmap. Its prerequisites must first be satisfied.
+
+
 ## 9. development Log Management
 
 `development_log.md` is the historical record.
@@ -310,9 +337,10 @@ The development order is owned by `Plan.md`.
 
 The log records what actually happened.
 
+
 ## 10. Plan Management
 
-`Plan.md` describes the active Step.
+`Plan.md` describes only the active Step.
 
 It must contain:
 
@@ -325,11 +353,37 @@ It must contain:
 - Explicit exclusions.
 - Current progress.
 
-Update it when the active Step changes or when the approved task sequence changes.
+`Roadmap.md` owns long-term development direction and phase order.
 
-Do not use it as a historical diary.
+When selecting a new Step:
+
+- Review its position and dependencies in `Roadmap.md`.
+- Confirm that prerequisite phases are complete.
+- Define the active Step in `Plan.md`.
+- Record material changes in `development_log.md`.
+
+Do not use `Plan.md` as a long-term roadmap or historical diary.
 
 Do not include completed historical implementation details unless they are necessary to understand the remaining tasks.
+
+### 10.1 Roadmap Management
+
+`Roadmap.md` defines the approved long-term development direction.
+
+Update it when:
+
+- A major feature is added or removed.
+- The priority or order of development phases changes.
+- Dependencies between phases change.
+- A major architectural direction changes.
+- A planned capability is explicitly deferred or cancelled.
+
+A roadmap phase is not completed merely because its design has been documented.
+
+Implementation and verification must be recorded in `development_log.md`.
+
+Do not describe planned architecture as implemented architecture.
+
 
 ## 11. Architecture Management
 

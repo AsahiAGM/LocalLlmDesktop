@@ -23,7 +23,8 @@ This document describes the implemented system, not the future development plan.
 - Do not record individual development tasks or implementation history here.
 - Do not describe planned features as implemented features.
 - When implementation and documentation disagree, verify the source code and update this document to match the actual implementation.
-- development priorities and implementation order belong to `Plan.md`.
+- Long-term development priorities and phase order belong to `Roadmap.md`.
+- The active Step and Task sequence belong to `Plan.md`.
 - Historical decisions and implementation records belong to `development_log.md`.
 
 ---
@@ -703,10 +704,58 @@ The following rules apply to future implementation:
 This document does not define:
 
 - The current Step's objectives.
-- The order of development tasks.
+- Long-term development priorities and phase order.
+- The active Step and Task sequence.
 - Future feature priorities.
 - Individual implementation procedures.
 - Detailed test execution results.
 - Historical design discussions.
 
-These belong to `Plan.md`, `prompt.md`, and `development_log.md` according to their respective responsibilities.
+These belong to `Roadmap.md`, `Plan.md`, `prompt.md`, and `development_log.md` according to their respective responsibilities.
+
+---
+
+## 12. docs tree plan
+
+
+LocalLlmDesktop/
+│
+├── docs/
+│   │
+│   ├── documentManager.md
+│   ├── prompt.md
+│   │
+│   ├── Architecture.md
+│   │
+│   ├── Roadmap.md
+│   ├── Plan.md
+│   ├── development_log.md
+│   │
+│   └── （将来必要になった場合）
+│       ├── design/
+│       │   ├── rag_design.md
+│       │   ├── project_state_design.md
+│       │   └── approval_workflow_design.md
+│       │
+│       └── specifications/
+│           ├── rag_security.md
+│           └── chat_request_specification.md
+│
+├── LocalLlmDesktop.csproj
+├── Services/
+├── ViewModels/
+├── Views/
+├── tests/
+└── tools/
+
+現段階での評価
+改善案	評価	理由
+Roadmap.md の追加	採用	長期計画と現在の作業計画を分離できる
+Plan.md の現行Step限定	採用	完了履歴との重複を防げる
+design/ の追加	保留	RAG設計が具体化してから分割すればよい
+specifications/ の追加	保留	セキュリティ要件やAPI仕様が独立文書として必要になった段階でよい
+全Docsのカテゴリ別ディレクトリ化	非推奨	現在の文書数では階層だけが増える
+
+現時点では docs/ 直下に6ファイルを置く構造で十分です。
+
+RAGの設計書、プロジェクト状態管理仕様、承認ワークフロー仕様などが実際に増えた段階で、初めて design/ や specifications/ に分割するのが適切です。
