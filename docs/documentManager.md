@@ -137,7 +137,7 @@ Planに記載されたTaskの一覧をDevelopment Logに複製しない。
 3. 実装上の責務と依存関係は、Architecture.mdを参照する。
 4. 長期的な開発方針と優先順位は、Roadmap.mdを参照する。
 5. 現在の開発順序は、Plan.mdを参照する。
-6. 過去の判断や実施結果は、devolopment_log.mdを参照する。
+6. 過去の判断や実施結果は、development_log.mdを参照する。
 
 矛盾を発見した場合、独断で複数の記述を混合しない。
 
