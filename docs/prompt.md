@@ -50,9 +50,16 @@ The project is a Windows desktop application for local LLM interaction with inte
 
 Refer to `Architecture.md` for the actual implementation structure and dependency boundaries.
 
-
-
 ## 3. Mandatory Documentation Reading Order
+
+At the beginning of a new development context, read the following files in order:
+
+1. `docs/documentManager.md`
+2. `docs/prompt.md`
+3. `docs/Architecture.md`
+4. `docs/Roadmap.md`
+5. `docs/Plan.md`
+6. `docs/development_log.md`
 
 Each document has a different responsibility.
 
@@ -102,21 +109,6 @@ When a conflict is found:
 Never silently combine contradictory information.
 
 The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
-
-If the documents conflict:
-
-1. Verify actual source code and test results for implementation facts.
-2. Follow `Plan.md` for the active Step and Task sequence.
-3. Follow `Roadmap.md` for long-term priorities and phase dependencies.
-4. Follow `prompt.md` for AI behavior and development rules.
-5. Use `Architecture.md` to understand actual component responsibilities and dependencies.
-6. Use `development_log.md` to understand historical decisions and explain discrepancies.
-7. Update the document responsible for the inconsistent information.
-
-Never silently combine contradictory instructions.
-
-The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
-
 
 ## 4. Repository and Branch Rules
 
