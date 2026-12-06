@@ -10,6 +10,7 @@
 | `Architecture.md` | 実装済みの構造、依存関係、クラス・サービスの責務 | 実装上の構造・責務の変更時 |
 | `Plan.md` | 現在のStepの目的、作業範囲、Task順序、完了条件 | Step開始時・計画変更時 |
 | `development_log.md` | 実施内容、テスト結果、技術判断、計画変更履歴 | Task完了時・重要な調査や判断・Push前 |
+| `Roadmap.md` | 長期的な開発方針、機能の優先順位、開発フェーズ間の依存関係 | 開発優先順位・機能範囲・主要な設計方針の変更時 |
 
 ## 2. 情報の流れと責務分離
 
@@ -17,10 +18,11 @@
 
 1. `prompt.md`: AIがどのように開発作業を進めるかを定義する。
 2. `Architecture.md`: 実装上の構造と責務の境界を示す。
-3. `Plan.md`: 現在の開発目標と作業順序を定義する。
-4. `development_log.md`: 実際に行われた作業と検証結果を記録する。
+3. `Roadmap.md`: 長期的な開発方針と優先順位を定義する。
+4. `Plan.md`: 現在の開発目標と作業順序を定義する。
+5. `development_log.md`: 実際に行われた作業と検証結果を記録する。
 
-`documentManager.md` は、これら4文書の管理規則を定義する。
+`documentManager.md` は、これら5文書の管理規則を定義する。
 
 各文書の内容を他の文書に重複して記載しないことを原則とする。
 
@@ -61,7 +63,15 @@ Architecture、Plan、Development Logの内容を複製しない。
 
 単純な内部実装変更では、アーキテクチャに影響がない限り更新しない。
 
-### 3.4 Plan.md
+### 3.4 Roadmap.md
+
+長期的な開発方針、機能の優先順位、開発フェーズ間の依存関係を管理する。
+
+現在進行中のStepの詳細なTask順序や受け入れ条件は記載しない。
+
+開発優先順位、機能範囲、主要な設計方針に変更が発生した場合に更新する。
+
+### 3.5 Plan.md
 
 現在進行中のStepだけを管理する。
 
@@ -80,7 +90,7 @@ Architecture、Plan、Development Logの内容を複製しない。
 
 Taskの追加・削除・順序変更・受け入れ条件変更が発生した場合は、理由をDevelopment Logにも記録する。
 
-### 3.5 development_log.md
+### 3.6 development_log.md
 
 時系列の追記型開発履歴として管理する。
 
@@ -125,8 +135,9 @@ Planに記載されたTaskの一覧をDevelopment Logに複製しない。
 1. 実装上の事実は、現在のソースコードと実測結果を優先する。
 2. AIの行動規則は、prompt.mdを参照する。
 3. 実装上の責務と依存関係は、Architecture.mdを参照する。
-4. 現在の開発順序は、Plan.mdを参照する。
-5. 過去の判断や実施結果は、development_log.mdを参照する。
+4. 長期的な開発方針と優先順位は、Roadmap.mdを参照する。
+5. 現在の開発順序は、Plan.mdを参照する。
+6. 過去の判断や実施結果は、archives以下のドキュメントを参照する。
 
 矛盾を発見した場合、独断で複数の記述を混合しない。
 
@@ -139,8 +150,9 @@ Planに記載されたTaskの一覧をDevelopment Logに複製しない。
 1. `documentManager.md`
 2. `prompt.md`
 3. `Architecture.md`
-4. `Plan.md`
-5. `development_log.md`
+4. `Roadmap.md`
+5. `Plan.md`
+6. `development_log.md`
 
 その後、現在のTaskに関連するソースコードとテストを確認する。
 
