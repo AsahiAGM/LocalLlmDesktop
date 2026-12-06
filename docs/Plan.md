@@ -88,7 +88,6 @@ Runtime verification confirmed:
 
 - Recording termination when no speech is detected within the initial-silence timeout.
 - Generation of a WAV file for the initial-silence case.
-- Processing of the resulting recording as silent audio.
 - Continued operation of the voice-input mode after the no-speech recording.
 - Automatic recording termination after speech followed by the configured post-speech silence.
 
@@ -859,11 +858,6 @@ Commit message: `task25-6 test update`
 11. Changes are pushed to the project branch: Verified.
 
 TASK25-6 is completed.
-
----
-
-TASK25-6 must not be marked Completed until the agreed
-behavior has been implemented, if necessary, and verified.
 
 ## 6. Initial-Silence and No-Speech Recording Behavior
 

@@ -482,7 +482,8 @@ The output WAV file is returned by `AudioRecorder` and passed to `VoiceInputServ
 Its responsibilities include:
 
 - Request audio recording through `IAudioRecorder`.
-- Pass the returned audio file to `IWhisperService`.
+- Pass the returned audio file to `IWhisperService` only when `HasSpeech` is true.
+- Skip transcription when `HasSpeech` is false.
 - Deliver recognized text through the supplied callback.
 - Handle cancellation and exceptions.
 - Attempt to delete the temporary audio file after transcription processing.
