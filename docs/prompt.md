@@ -54,33 +54,54 @@ Refer to `Architecture.md` for the actual implementation structure and dependenc
 
 ## 3. Mandatory Documentation Reading Order
 
-At the beginning of a new development context, read the following files in order:
-
-1. `docs/documentManager.md`
-2. `docs/prompt.md`
-3. `docs/Architecture.md`
-4. `docs/Roadmap.md`
-5. `docs/Plan.md`
-6. `docs/development_log.md`
-
 Each document has a different responsibility.
 
 | Document | Authoritative information |
 |---|---|
 | documentManager.md | Documentation responsibilities and maintenance rules |
-| prompt.md | AI behavior, development rules, and continuity |
-| Architecture.md | Actual implemented architecture |
-| Roadmap.md | Long-term development direction and phase order |
-| Plan.md | Active Step and executable Task sequence |
-| development_log.md | Historical implementation and verification records |
+| prompt.md | AI behavior and development rules |
+| Architecture.md | Actual implemented architecture and dependencies |
+| Roadmap.md | Long-term development direction and phase dependencies |
+| Plan.md | Active Step, Task sequence, and acceptance criteria |
+| development_log.md | Historical decisions, implementation records, and verification results |
 
-`Roadmap.md` defines the long-term development direction and recommended phase order.
+`Roadmap.md` defines the long-term development direction and phase dependencies.
 
-`Plan.md` is the authoritative source for the active Step and its Task sequence.
+`Plan.md` is the authoritative source for the active Step, Task sequence, and acceptance criteria.
+
+These documents are not in a simple priority hierarchy. Each is authoritative for its own information domain.
 
 `development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
 
 `Architecture.md` describes the actual implementation, not planned architecture.
+
+If the documents conflict, determine the authoritative source according to the subject:
+
+| Subject | Authoritative source |
+|---|---|
+| Implemented facts and observed results | Current source code and actual test results |
+| AI behavior and development rules | `prompt.md` |
+| Implemented architecture, responsibilities, and dependencies | `Architecture.md` |
+| Long-term development direction and phase dependencies | `Roadmap.md` |
+| Active Step, Task sequence, and acceptance criteria | `Plan.md` |
+| Historical decisions and implementation records | `development_log.md` |
+
+In particular:
+
+- Use `Plan.md` for the current executable task sequence.
+- Use `Roadmap.md` for long-term priorities and dependencies.
+- Do not treat either document as universally higher priority than the other.
+
+When a conflict is found:
+
+1. Verify implementation facts against the source code and actual test results.
+2. Identify which document owns the conflicting information.
+3. Update the responsible document.
+4. Update related documents when necessary to preserve consistency.
+
+Never silently combine contradictory information.
+
+The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
 
 If the documents conflict:
 

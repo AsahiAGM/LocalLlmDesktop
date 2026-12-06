@@ -150,19 +150,54 @@ Acceptance Criteria:
 
 Status: Planned
 
+Objective:
+
+Establish a clear and maintainable Composition Root without requiring a broad migration of existing services or a specific DI container.
+
 Scope:
 
-- Review service construction in `App.axaml.cs`.
+- Review service construction in `App.axaml.cs` based on P0-1 findings.
+- Define the responsibilities of the Composition Root.
 - Define how application workflows and infrastructure implementations are assembled.
-- Define resource ownership and shutdown responsibilities.
-- Determine which construction logic should be extracted.
+- Define resource ownership, initialization, and shutdown responsibilities.
+- Identify construction logic that should be extracted from `App.axaml.cs`.
+- Determine the minimum source-code changes required to establish the intended structure.
+- Keep the design independent of whether P0-5 adopts a DI container.
+
+Design and Implementation Boundary:
+
+P0-4 consists of both design and implementation.
+
+The design must first establish:
+
+1. Which responsibilities belong to the Composition Root.
+2. Which initialization and construction responsibilities should remain in `App.axaml.cs`.
+3. Which responsibilities should be extracted into separate classes or methods.
+4. How service lifetimes, resource ownership, and shutdown are handled.
+
+Implementation must be limited to the Composition Root changes justified by the P0-1 findings and the approved design.
+
+The following are not required by default:
+
+- Migrating every existing service.
+- Rewriting existing service implementations.
+- Introducing a DI container.
+- Moving unrelated application logic.
+- Creating abstractions without a concrete architectural benefit.
+
+Any broader migration must be justified by a concrete requirement and explicitly approved before implementation.
 
 Acceptance Criteria:
 
-1. Service construction responsibilities are explicit.
-2. Application lifecycle and resource ownership remain deterministic.
-3. Existing services are not instantiated more than once unintentionally.
-4. Existing application startup and shutdown behavior remains valid.
+1. Composition Root responsibilities are explicitly documented.
+2. The responsibilities of `App.axaml.cs` are clear.
+3. Any required extraction of construction or initialization logic is implemented.
+4. Service construction responsibilities are explicit.
+5. Application lifecycle and resource ownership remain deterministic.
+6. Existing services are not instantiated more than once unintentionally.
+7. Existing application startup and shutdown behavior remains valid.
+8. The design remains valid whether P0-5 adopts or defers a DI container.
+9. No unrelated service migration is included.
 
 ### P0-5 - DI Container Evaluation
 
@@ -222,17 +257,45 @@ Scope:
 
 - Evaluate a separate RAG implementation Class Library.
 - Evaluate a separate abstractions assembly.
+- Determine whether public contracts and implementation should be separated.
 - Define project references and dependency direction.
 - Define the test project structure.
 - Keep all projects in the existing repository and solution initially.
 
-Acceptance Criteria:
+Target Dependency Direction:
 
+If separate abstractions and implementation assemblies are justified, the intended dependency direction is:
+
+```text
+LocalLlmDesktop
+      |
+      +----------> Rag.Abstractions
+      |
+      +----------> Rag
+                      |
+                      +----------> Rag.Abstractions
+```
+The application may reference both the public contracts and the concrete implementation assembly.
+
+The Composition Root is responsible for constructing the implementation and exposing it through the application-facing contract.
+
+The RAG implementation must not depend on:
+- Views
+- ViewModels
+- Avalonia UI
+- Application presentation logic
+The RAG implementation must depend on abstractions rather than the concrete Ollama HTTP implementation.
+
+This dependency structure is a design target, not a requirement to create two assemblies. If a separate abstractions assembly does not provide sufficient architectural value, a single RAG Class Library may be preferable.
+
+Acceptance Criteria:
 1. The RAG assembly structure is decided.
 2. The reason for separating or combining contracts and implementation is documented.
-3. RAG does not depend on Views or ViewModels.
-4. RAG does not depend directly on the concrete Ollama HTTP implementation.
-5. Separate repository, NuGet distribution, and HTTP hosting are not introduced without a demonstrated requirement.
+3. Project references and dependency direction are explicitly defined.
+4. The Composition Root can construct the RAG implementation through the public contract.
+5. RAG does not depend on Views or ViewModels.
+6. RAG does not depend directly on the concrete Ollama HTTP implementation.
+7. Separate repository, NuGet distribution, and HTTP hosting are not introduced without a demonstrated requirement.
 
 ### P0-8 - Dependency Direction Verification
 

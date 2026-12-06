@@ -268,6 +268,59 @@ A Class Library boundary does not create a security boundary. Components running
 
 The threat model for another process or user operating under the same Windows account must be considered separately.
 
+### Retrieved Content Trust and Prompt Injection Protection
+
+Files retrieved by RAG must be treated as untrusted reference data.
+
+Project files may contain malicious or misleading instructions intended to influence the language model.
+
+The application must not interpret instructions found in retrieved files as system instructions or user instructions.
+
+The following requirements apply:
+
+- Retrieved file contents must remain distinguishable from system and user instructions.
+- Instructions embedded in retrieved content must not override the application's instructions or the user's request.
+- Retrieved content must not independently authorize tool execution, file modification, command execution, or disclosure of secrets.
+- Retrieved information must remain associated with its source file and relevant location.
+- Responses based on retrieved information must provide source references where applicable.
+- The system must not claim that information exists in project files when retrieval did not provide supporting evidence.
+- Missing search results must be reported as missing information rather than replaced with fabricated content.
+
+Source attribution and untrusted-content handling are security requirements independent of retrieval accuracy.
+
+### Registration and Authorization Design Decisions
+
+The following decisions must be finalized during R5 design before implementing project registration and authorization.
+
+| Area | Required decision |
+|---|---|
+| Marker format | Define the marker data format, required fields, and versioning strategy |
+| Marker authenticity | Determine whether a signature or another integrity-verification mechanism is required |
+| Project identity | Define how Project ID is associated with the registered project root |
+| Directory relocation | Determine whether moving a registered project requires reauthorization |
+| Project duplication | Define how copied project markers and duplicated Project IDs are handled |
+| Registration revocation | Define how local registration information and project markers are invalidated or removed |
+| Secret generation | Define how secrets or signing keys are generated |
+| Secret storage | Define where secrets are stored and how they are protected |
+| Secret rotation | Define whether and how secrets can be replaced |
+| Secret revocation | Define how compromised or obsolete secrets are invalidated |
+| Filesystem boundary | Define how the registered root and permitted descendants are resolved and validated |
+| Reparse points | Define how symbolic links, junctions, and other reparse points are handled |
+| Path race conditions | Determine how to prevent a path from being replaced between validation and file access |
+
+These decisions must account for the following security limitations:
+
+- A project marker is not an operating-system security boundary.
+- Matching a project marker with local registration information does not prevent another process running under the same Windows account from manipulating the application or its accessible files.
+- DPAPI and similar mechanisms protect secret material at rest, but do not by themselves prevent malicious code running under the same user context from accessing data available to that user.
+- A Class Library boundary does not isolate RAG from the host application's operating-system permissions.
+
+The implementation must enforce the registered-root boundary at the point of file access, not only during initial project registration or path validation.
+
+Symbolic links, junctions, and path replacement must not allow access outside the authorized root.
+
+The exact filesystem validation and access strategy must be selected during R5 design.
+
 ### Acceptance Criteria
 
 - Unregistered directories cannot be searched.
