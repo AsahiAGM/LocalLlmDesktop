@@ -413,22 +413,26 @@ public class AudioRecorder : IAudioRecorder
     }
 
     internal static async Task<bool> WaitForSpeechStartOrTimeoutAsync(
-    Task speechStartedTask,
-    TimeSpan timeout,
-    CancellationToken cancellationToken)
+        Task speechStartedTask,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
-        try
-        {
-            await speechStartedTask.WaitAsync(
-                timeout,
-                cancellationToken);
+        var timeoutTask = Task.Delay(
+            timeout,
+            cancellationToken);
 
+        var completedTask = await Task.WhenAny(
+            speechStartedTask,
+            timeoutTask).ConfigureAwait(false);
+
+        if (completedTask == speechStartedTask)
+        {
+            await speechStartedTask.ConfigureAwait(false);
             return true;
         }
-        catch (TimeoutException)
-        {
-            return false;
-        }
+
+        await timeoutTask.ConfigureAwait(false);
+        return false;
     }
 
     internal static async Task<AudioRecordingResult>

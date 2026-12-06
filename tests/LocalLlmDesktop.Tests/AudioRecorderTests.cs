@@ -572,6 +572,56 @@ public class AudioRecorderTests
         Assert.Equal(0, stopCallCount);
     }
 
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_propagates_invalid_operation_exception()
+    {
+        var expectedException = new InvalidOperationException(
+            "VAD processing failed.");
+
+        var speechStarted = Task.FromException(expectedException);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+                speechStarted,
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None));
+
+        Assert.Same(expectedException, exception);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_propagates_timeout_exception_from_speech_task()
+    {
+        var expectedException = new TimeoutException(
+            "VAD processing timed out.");
+
+        var speechStarted = Task.FromException(expectedException);
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(
+            () => AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+                speechStarted,
+                TimeSpan.FromSeconds(10),
+                CancellationToken.None));
+
+        Assert.Same(expectedException, exception);
+    }
+
+    [Fact]
+    public async Task WaitForSpeechStartOrTimeoutAsync_propagates_cancellation()
+    {
+        var speechStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => AudioRecorder.WaitForSpeechStartOrTimeoutAsync(
+                speechStarted.Task,
+                TimeSpan.FromSeconds(10),
+                cancellationTokenSource.Token));
+    }
+
     private static void CreateWaveFile(
         string path,
         byte[] audioData,
