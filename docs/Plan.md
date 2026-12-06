@@ -283,6 +283,47 @@ Documentation-only tasks do not require application tests, but their statements 
 
 Record only results that were actually observed.
 
+
+## 4.1 P0 Step Acceptance Criteria
+
+P0 is considered complete only when all of the following conditions are satisfied.
+
+### Architectural Decisions
+
+1. The Application layer responsibility boundary is documented.
+2. The Chat Request Model design is documented and preserves current chat behavior.
+3. The Composition Root structure and resource ownership are explicitly defined.
+4. The DI container adoption decision is documented with its technical rationale.
+5. The RAG public contract is defined independently from its implementation.
+6. The RAG Class Library and assembly dependency structure are decided.
+7. The dependency direction verification method is selected.
+
+### Implementation and Documentation
+
+8. Any source-code changes required by the approved P0 decisions are implemented.
+9. `Architecture.md` reflects the actual resulting implementation.
+10. `Roadmap.md`, `Plan.md`, and `Architecture.md` have distinct and consistent responsibilities.
+11. No planned but unimplemented component is described as an existing implementation.
+
+### Regression and Verification
+
+12. The application builds successfully in the applicable configurations.
+13. Debug and Release test suites pass.
+14. Existing chat behavior remains functional.
+15. Existing voice input and voice output behavior remains functional.
+16. Resource ownership, disposal, and cancellation behavior remain valid after architectural changes.
+
+### Scope Control
+
+17. No unrelated feature implementation is included.
+18. No full migration of existing services is performed without a demonstrated requirement.
+19. Any deferred architectural decision is documented with its reason and the condition under which it should be reconsidered.
+
+P0 must not be marked complete solely because all design documents have been written.
+
+The resulting implementation, required verification, and documentation must agree.
+
+
 ## 5. Explicit Exclusions
 
 P0 does not implement:

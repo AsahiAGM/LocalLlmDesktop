@@ -1,185 +1,91 @@
 
-# docsディレクトリ各ファイルの責務と運用
+# Development Log
 
-## 1. 管理対象と責務
+## 1. Document Purpose
 
-| ファイル | 管理する情報 | 更新タイミング |
-|---|---|---|
-| `documentManager.md` | 各文書の責務、情報の配置、更新方法 | 文書管理方針の変更時 |
-| `prompt.md` | AIの行動規則、開発方針、作業方法、引き継ぎ規則 | AIへの指示・運用方針の変更時 |
-| `Architecture.md` | 実装済みの構造、依存関係、クラス・サービスの責務 | 実装上の構造・責務の変更時 |
-| `Roadmap.md` | 長期的な開発方針、機能フェーズ、優先順位、依存関係 | 長期計画の変更時 |
-| `Plan.md` | 現在のStepの目的、作業範囲、Task順序、完了条件 | Step開始時・計画変更時 |
-| `development_log.md` | 実施内容、テスト結果、技術判断、計画変更履歴 | Task完了時・重要な調査や判断・Push前 |
+This document records development activities from the P0 development phase onward.
 
-## 2. 情報の流れと責務分離
+It records:
 
-各文書は異なる情報を管理する。
+- Actual implementation work.
+- Modified files.
+- Test execution results.
+- Defects and investigation results.
+- Technical decisions.
+- Approved plan changes.
+- Task and Step completion records.
 
-1. `prompt.md`: AIがどのように開発作業を進めるかを定義する。
-2. `Architecture.md`: 現在の実装構造と責務の境界を示す。
-3. `Roadmap.md`: 長期的な開発目標とフェーズの順序を定義する。
-4. `Plan.md`: 現在進行中のStepと具体的なTask順序を定義する。
-5. `development_log.md`: 実際に行われた作業と検証結果を記録する。
+This document is a historical record, not the active development plan.
 
-`documentManager.md` は、これら5文書の管理規則を定義する。
+The active Step and Task sequence are maintained in `Plan.md`.
 
-同じ情報を複数の文書に重複して記載しないことを原則とする。
+Long-term development direction is maintained in `Roadmap.md`.
 
-## 3. 各ファイルの詳細
+Actual implemented architecture is described in `Architecture.md`.
 
-### 3.1 documentManager.md
+## 2. Historical Records
 
-各文書の責務と更新方法を管理する。
+Development records created before P0 are preserved in:
 
-個別の開発Taskや実装仕様は記載しない。
+- `archives/Development_log_preP0.md`
+- `archives/Plan_Step25.md`
 
-文書構成や情報の配置方法を変更するときに更新する。
+`Development_log_preP0.md` contains the historical development record through the post-STEP25 roadmap approval on 2026-12-06.
 
-### 3.2 prompt.md
+`Plan_Step25.md` contains the completed STEP25 plan and its task-level implementation and verification details.
 
-AIの役割、行動規則、作業手順、技術的な判断基準、ユーザーとの開発上の取り決めを管理する。
+These archived files are historical records and must not be treated as the active development plan.
 
-会話履歴やメモリが利用できない場合でも、プロジェクトの基本方針と作業方法を復元できることを目的とする。
+Do not rewrite historical entries merely to match the current documentation structure.
 
-他の文書の内容を複製せず、読み込み順序と情報が矛盾した場合の判断基準を定義する。
+## 3. Maintenance Rules
 
-### 3.3 Architecture.md
+Add an entry when:
 
-現在のソースコードに実在する構造と責務だけを記述する。
+- A meaningful Task is completed.
+- A Step is completed.
+- A significant implementation change is pushed.
+- A technical decision is made or changed.
+- A defect or regression is discovered.
+- A Task is added, removed, or reordered.
+- An acceptance criterion is changed.
 
-将来の機能計画、未実装機能、個別Taskの進捗は記載しない。
+### Recording Rules
 
-以下の変更が発生した場合に更新する。
+1. Record only work that actually happened.
+2. Distinguish implementation, design decisions, and verification.
+3. Record actual test results, not expected results.
+4. Distinguish developer-reported results from independently inspected results.
+5. Record the cause of failures only when established.
+6. Preserve previous entries.
+7. Do not duplicate the entire active Task sequence from `Plan.md`.
+8. Record the relevant branch and commit when available.
+9. Do not mark a Task or Step complete before its acceptance criteria are verified.
 
-- クラスやサービスの責務変更
-- コンポーネント間の依存関係変更
-- インターフェースやサービス境界の変更
-- 外部サービスとの連携方法の変更
-- リソースの所有権やライフサイクルの変更
-- 技術スタックや主要な依存関係の変更
+## 4. Current Development Baseline
 
-単純な内部実装変更では、アーキテクチャに影響がない限り更新しない。
+Date: 2026-12-06
 
-### 3.4 Roadmap.md
+Branch: `ai_driven_dev`
 
-長期的な開発方針と機能フェーズを管理する。
+Planning baseline commit:
 
-以下を記載する。
+- Commit: `a3260ed93eb3aed1646525c795ff53f2f8a1feb7`
+- Message: `ducuments fix update 2`
 
-- 長期的な開発目標
-- 大きな機能フェーズ
-- フェーズ間の依存関係
-- 実装の推奨順序
-- 将来機能の目的と主要な受け入れ条件
-- アーキテクチャ上の目標
-- 実装前に決定すべき事項
+Current development phase:
 
-個別の実装手順や現在のTask進捗は記載しない。
+- STEP25: Completed.
+- P0: Planned / Not Started.
 
-ロードマップの優先順位や範囲を変更した場合は、理由を`development_log.md`に記録する。
+The approved long-term development direction is defined in `Roadmap.md`.
 
-### 3.5 Plan.md
+The active P0 Task sequence is defined in `Plan.md`.
 
-現在進行中のStepだけを管理する。
+The first planned task is P0-1 - Current Dependency and Responsibility Review.
 
-以下を記載する。
+This entry establishes the documentation baseline. It does not claim that P0 implementation has started.
 
-- Stepの目的
-- 開発範囲
-- 技術的な設計条件
-- Taskの順序
-- Taskごとの受け入れ条件
-- 検証要件
-- 明示的な対象外事項
-- 現在の進捗と未解決事項
+## 5. New Development Records
 
-完了済みStepの詳細や過去のテスト結果は残さない。
-
-次のStepを開始するときは、`Roadmap.md`の順序と依存関係を確認したうえで、このファイルを更新する。
-
-Taskの追加・削除・順序変更・受け入れ条件変更が発生した場合は、理由を`development_log.md`にも記録する。
-
-### 3.6 development_log.md
-
-時系列の追記型開発履歴として管理する。
-
-以下を記録する。
-
-- 実際に行った作業
-- 変更したファイル
-- テストコマンドと実測結果
-- 不具合とその調査結果
-- 技術的な判断と採用理由
-- 計画の変更履歴
-- Push前の重要な検証結果
-- StepおよびTaskの完了記録
-
-過去の記録を現在の状態に合わせて書き換えない。
-
-過去の判断が誤っていた場合は、元の記録を残したまま訂正履歴を追記する。
-
-RoadmapやPlanの内容を丸ごと複製しない。
-
-## 4. 更新タイミング
-
-| 発生した事象 | 更新対象 |
-|---|---|
-| 文書管理方法の変更 | documentManager.md |
-| AIへの指示方法・開発方針の変更 | prompt.md |
-| クラスの責務・依存関係の変更 | Architecture.md |
-| 長期ロードマップの追加・変更 | Roadmap.md + development_log.md |
-| Step開始・現在のTask順序変更 | Plan.md |
-| Taskの追加・削除・順序変更 | Plan.md + development_log.md |
-| Task完了 | development_log.md |
-| Step完了 | development_log.md + Plan.md |
-| テスト失敗・不具合の調査 | development_log.md |
-| 技術的な判断の変更 | development_log.md |
-| 重要な変更のPush前 | development_log.md |
-
-必要な場合を除き、複数の文書を同時に更新しない。
-
-ただし、ロードマップの変更が現在のStepに影響する場合は、RoadmapとPlanの両方を更新する。
-
-## 5. 文書間で矛盾が発生した場合
-
-文書間で記述が一致しない場合、情報の種類に応じて判断する。
-
-1. 実装上の事実は、現在のソースコードと実測結果を優先する。
-2. 実装上の責務と依存関係は、Architecture.mdを参照する。
-3. 長期的な開発方針とフェーズ順序は、Roadmap.mdを参照する。
-4. 現在の開発順序は、Plan.mdを参照する。
-5. AIの行動規則は、prompt.mdを参照する。
-6. 過去の判断や実施結果は、development_log.mdを参照する。
-
-矛盾を発見した場合、独断で複数の記述を混合しない。
-
-実態を確認したうえで、責務を持つ文書を修正する。
-
-## 6. 新しい開発コンテクストの開始手順
-
-新しい開発コンテクストでは、以下の順番で文書を読み込む。
-
-1. `docs/documentManager.md`
-2. `docs/prompt.md`
-3. `docs/Architecture.md`
-4. `docs/Roadmap.md`
-5. `docs/Plan.md`
-6. `docs/development_log.md`
-
-その後、現在のTaskに関連するソースコードとテストを確認する。
-
-過去の会話やAIの記憶だけを根拠として、現在の実装状態を断定しない。
-
-## 7. 運用上の原則
-
-- Roadmapは長期的な開発方針を管理する。
-- Planは現在のStepとTask順序を管理する。
-- Development Logは実施履歴を管理する。
-- Architectureは実装済みの構造だけを記述する。
-- Promptに現在のTask一覧を記載しない。
-- 同一情報の複数文書への重複記載を避ける。
-- テスト結果は実際に確認したものだけを記録する。
-- 未完了のTaskを完了扱いにしない。
-- Stepの完了とTaskの完了を混同しない。
-- 文書更新のために、依頼されていないソースコード変更を行わない。
+Append new development records below this section in chronological order.
