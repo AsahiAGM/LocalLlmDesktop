@@ -509,8 +509,10 @@ The current implementation follows this sequence:
 12. When speech boundaries are available, `WaveAudioTrimmer` creates the trimmed WAV file.
 13. When speech boundaries are unavailable, the original WAV file is returned.
 14. `AudioRecorder` returns the recording result to the caller.
-15. `VoiceInputService` passes the finalized recording file to `WhisperService`.
-16. `VoiceInputService` attempts to delete the temporary file in its `finally` block.
+15. `VoiceInputService` checks the `HasSpeech` result.
+16. When `HasSpeech` is false, `VoiceInputService` skips Whisper transcription and proceeds to temporary-file cleanup.
+17. When `HasSpeech` is true, `VoiceInputService` passes the finalized recording file to `WhisperService`.
+18. `VoiceInputService` attempts to delete the temporary file in its `finally` block.
 
 The no-speech path returns the original recording without trimming.
 

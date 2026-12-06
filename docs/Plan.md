@@ -36,15 +36,6 @@ The completed work includes:
 
 The completion record is maintained in `development_log.md`.
 
-### Objective
-
-Apply VAD-detected speech boundaries to the WAV file passed to Whisper.
-
-Remove unnecessary silence before and after speech while preserving natural pauses within a speech segment.
-
-Improve Whisper input quality without redesigning the existing voice-input architecture.
-
-
 ## 2. Current Implementation State
 
 The following points have been confirmed from the current source code,
@@ -64,7 +55,8 @@ automated regression tests, and reported runtime verification:
 - `AudioRecorder.FinalizeRecordingAfterProcessingAsync()` waits for VAD processing to complete before accessing speech boundaries.
 - `AudioRecorder.FinalizeRecordingFile()` returns the original recording when no speech boundaries are available.
 - When both speech boundaries are available, `WaveAudioTrimmer` creates a trimmed WAV file with 200 ms leading and trailing padding.
-- `VoiceInputService` passes the finalized recording file to Whisper.
+- `VoiceInputService` passes the finalized recording file to Whisper only when `HasSpeech` is true.
+- When `HasSpeech` is false, `VoiceInputService` skips transcription, cleans up the temporary recording file, and continues the voice-input loop.
 - `VoiceInputService` owns cleanup of the returned temporary recording file.
 - The recording file remains available throughout transcription callback processing.
 - Temporary-file cleanup is performed on successful processing, transcription failures, and cancellation.
@@ -118,7 +110,7 @@ The current Step covers:
 - Whisper input file handling.
 - Cancellation and exception safety.
 - Regression tests for audio segmentation.
-- Runtime verification of recognition quality.
+- Runtime verification of recording, trimming, and Whisper integration.
 
 ## 4. Development Principles
 
@@ -868,47 +860,7 @@ Commit message: `task25-6 test update`
 
 TASK25-6 is completed.
 
-#### Initial Evaluation
-
-Determine:
-
-- Whether automatic termination is required when no speech
-  has ever been detected.
-- What the expected behavior should be if the user remains silent.
-- Whether a timeout is appropriate.
-- If a timeout is required, what duration is suitable.
-- Whether the initial-silence timeout should be independent
-  of the existing post-speech silence duration.
-
-Do not assume that the existing VAD silence duration should
-be reused for initial silence.
-
-#### Implementation Decision
-
-Implementation must not begin until the expected behavior
-and its requirements have been agreed upon.
-
-Depending on the evaluation result, possible outcomes include:
-
-- Implementing initial-silence automatic termination.
-- Retaining the current behavior without automatic termination.
-- Adopting another explicitly defined recording lifecycle.
-
-Any implementation must preserve the existing post-speech
-silence termination behavior unless a separate requirement
-justifies changing it.
-
-#### Verification
-
-After the expected behavior is decided, define appropriate
-automated tests and runtime verification.
-
-At minimum, distinguish:
-
-- Recording starts with no speech.
-- Speech begins after an initial silent period.
-- Speech is detected and subsequently followed by silence.
-- Recording is cancelled before speech is detected.
+---
 
 TASK25-6 must not be marked Completed until the agreed
 behavior has been implemented, if necessary, and verified.
@@ -957,7 +909,7 @@ When speech is detected:
 - Initial-silence runtime verification: Completed.
 - Post-speech automatic termination runtime verification: Completed.
 
-The generated no-speech WAV is handled by the subsequent voice-input and transcription workflow.
+When `HasSpeech` is false, `VoiceInputService` skips Whisper transcription, deletes the temporary recording file through its cleanup path, and continues the voice-input loop.
 
 The verification does not establish Whisper recognition accuracy for arbitrary silent or noisy recordings.
 
@@ -1014,18 +966,3 @@ and planned runtime verification requirements are complete.
 The completion record is maintained in `development_log.md`.
 
 A subsequent Step or additional development task must be defined separately according to the project management rules.
-
----
-
-The planned implementation, automated regression testing,
-and primary runtime verification are complete.
-
-STEP25 completion is pending the disposition of the
-no-speech recording termination behavior described in Section 6.
-
-A Task is complete only when its acceptance criteria have
-been verified.
-
-Completing all currently listed Tasks does not automatically
-complete STEP25 while a separately identified Step-level
-behavior remains unresolved.
