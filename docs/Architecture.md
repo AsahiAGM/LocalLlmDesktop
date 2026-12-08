@@ -711,4 +711,12 @@ This document does not define:
 - Detailed test execution results.
 - Historical design discussions.
 
-These belong to `Roadmap.md`, `Plan.md`, `prompt.md`, and `development_log.md` according to their respective responsibilities.
+These belong to the following documents according to their respective responsibilities:
+
+- `Roadmap.md`: Long-term development priorities and phase order.
+- `Plan.md`: Current Step objectives and active Task sequence.
+- `prompts/`: Role-specific procedures, responsibilities, and decision criteria.
+- `prompt.md`: Shared AI behavior and project-wide operational rules.
+- `documentManager.md`: Documentation structure, information ownership, and maintenance rules.
+- `templates/`: Standardized formats for task, review, and documentation handoffs.
+- `development_log.md`: Historical decisions, implementation records, and verification results.

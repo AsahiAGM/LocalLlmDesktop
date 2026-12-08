@@ -95,10 +95,11 @@ Add review-specific criteria when necessary.
 
 Report findings using the following severity levels:
 
-- **Blocking:** Prevents acceptance or introduces a correctness or security risk.
-- **Important:** Significant defect, missing requirement, or regression risk.
-- **Minor:** Limited issue that does not invalidate the overall result.
-- **Observation:** Non-blocking consideration or possible future improvement.
+重大度	意味	承認への影響
+Blocking	受け入れ不可となる欠陥・リスク	必ずChanges Required
+Important	重大な問題。修正または明示的なフォローアップが必要	受け入れへの影響を個別判定
+Minor	限定的な問題	原則として承認を妨げない
+Observation	将来的な改善候補など	承認を妨げない
 
 For each finding, provide:
 
@@ -120,10 +121,11 @@ Also report:
 
 Select one conclusion:
 
-- **Approved:** No blocking or important findings remain within the review scope.
-- **Conditionally Approved:** No blocking finding remains, but specified follow-up work is required.
-- **Changes Required:** One or more blocking or important findings prevent approval.
-- **Unable to Determine:** Available evidence is insufficient for a reliable conclusion.
+結論の基準は以下のように明確化します。
+- Approved： Blocking・Importantが残っていない。
+- Conditionally Approved： Blockingがなく、残存するImportantについて受け入れ可能と判断でき、フォローアップ内容が明示されている。
+- Changes Required： Blockingが存在する、またはImportantが受け入れを妨げている。
+- Unable to Determine： 証拠不足で信頼できる判定ができない。
 
 Explain the conclusion and list any required follow-up.
 
