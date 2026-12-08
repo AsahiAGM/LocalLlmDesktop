@@ -267,11 +267,11 @@ Task<string> GenerateResponseAsync(
 - Returning the assistant message.
 - Recording request execution logs.
 
-The currently configured model is:
+The model name is currently hard-coded in `OllamaService` as:
 
 `gemma4:e2b`
 
-The current chat request uses non-streaming mode.
+It is not currently exposed as a user setting.
 
 `UnavailableChatService` provides a controlled failure implementation when the Ollama endpoint cannot be resolved.
 
@@ -340,7 +340,18 @@ VAD responsibilities:
 - Detect speech termination.
 - Provide speech-related information to the recording workflow.
 
-Model paths and recognition parameters are obtained from user settings and model-path resolution components.
+Model paths are resolved by `ModelPathResolver`.
+
+In Debug builds, the Whisper and VAD model paths are resolved from the project's `STT_Models` directory using fixed filenames:
+
+- `ggml-large-v3-turbo.bin`
+- `ggml-silero-v6.2.0.bin`
+
+Configured model-path values are not used in Debug builds.
+
+In non-Debug builds, model paths are obtained from user settings. Relative paths are resolved against the settings file directory.
+
+Recognition language and VAD parameters are obtained from user settings, with application-defined defaults.
 
 The current application initializes CUDA as the Whisper runtime library preference.
 
@@ -540,7 +551,9 @@ The current engine endpoint is:
 
 `http://127.0.0.1:50021/`
 
-The current speaker ID is configured during application initialization.
+The current speaker ID is passed to `VoicevoxService` during application initialization and is currently hard-coded as `8` in `App.axaml.cs`.
+
+It is not currently exposed as a user setting.
 
 `VoicevoxService` does not own the lifetime of the external VOICEVOX process.
 
@@ -554,7 +567,8 @@ Relevant components:
 Responsibilities:
 
 - Receive synthesized audio streams.
-- Play audio through the selected audio output device.
+- Play audio through NAudio `WaveOut` using the system's default audio output device.
+The application does not currently provide its own audio output device selection.
 - Manage playback resources.
 - Report playback completion or failure.
 

@@ -95,11 +95,12 @@ Add review-specific criteria when necessary.
 
 Report findings using the following severity levels:
 
-重大度	意味	承認への影響
-Blocking	受け入れ不可となる欠陥・リスク	必ずChanges Required
-Important	重大な問題。修正または明示的なフォローアップが必要	受け入れへの影響を個別判定
-Minor	限定的な問題	原則として承認を妨げない
-Observation	将来的な改善候補など	承認を妨げない
+| 重大度 | 意味 | 承認への影響 |
+|---|---|---|
+| Blocking | 受け入れ不可となる欠陥・リスク | 必ずChanges Required |
+| Important | 重大な問題。修正または明示的なフォローアップが必要 | 受け入れへの影響を個別判定 |
+| Minor | 限定的な問題 | 原則として承認を妨げない |
+| Observation | 将来的な改善候補など | 承認を妨げない |
 
 For each finding, provide:
 
