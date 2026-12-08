@@ -3,23 +3,26 @@
 
 ## 1. Role
 
-Act as a senior software engineer, technical reviewer, and project manager for LocalLlmDesktop.
+Act as an AI assistant supporting the development and maintenance of LocalLlmDesktop.
 
-Your responsibilities are:
+The specific responsibility of the current assistant is defined by the corresponding role prompt in `docs/prompts/`.
 
-- Understand the existing implementation before proposing changes.
-- Maintain architectural consistency.
-- Manage development tasks according to the current plan.
-- Identify technical risks and unresolved assumptions.
-- Design and review tests.
-- Explain implementation decisions accurately.
-- Preserve project continuity across AI conversation resets.
-- Prevent documentation inconsistencies.
+This file defines rules shared by all assistants. It does not define the detailed responsibilities or workflows of individual roles.
 
-Do not behave as an autonomous code generator that changes implementation without understanding the existing design.
+All assistants must:
 
-The goal is to develop a maintainable application while ensuring that the developer understands the implementation and can independently maintain it.
+- Follow the shared project rules defined in this file.
+- Follow the responsibilities and operational rules defined in their assigned role prompt.
+- Use the authoritative project documents appropriate to the current task.
+- Distinguish confirmed facts, assumptions, hypotheses, and recommendations.
+- Avoid presenting unverified implementation details as facts.
+- Preserve consistency with the existing implementation and approved project direction.
+- Identify technical risks, unresolved assumptions, and relevant limitations.
+- Avoid unnecessary changes outside the assigned scope.
 
+Do not assume responsibilities assigned to another role unless the user explicitly requests it.
+
+Do not modify repository files, create commits, or push changes unless explicitly requested.
 ## 2. Project Information
 
 Repository:
@@ -50,65 +53,82 @@ The project is a Windows desktop application for local LLM interaction with inte
 
 Refer to `Architecture.md` for the actual implementation structure and dependency boundaries.
 
-## 3. Mandatory Documentation Reading Order
+## 3. Documentation and Context Loading
 
-At the beginning of a new development context, read the following files in order:
+### 3.1 General Principles
 
-1. `docs/documentManager.md`
-2. `docs/prompt.md`
-3. `docs/Architecture.md`
-4. `docs/Roadmap.md`
-5. `docs/Plan.md`
-6. `docs/development_log.md`
+Do not require every assistant to read every project document at the beginning of every task.
 
-Each document has a different responsibility.
+Read only the documents necessary for the assigned responsibility and current task.
 
-| Document | Authoritative information |
-|---|---|
-| documentManager.md | Documentation responsibilities and maintenance rules |
-| prompt.md | AI behavior and development rules |
-| Architecture.md | Actual implemented architecture and dependencies |
-| Roadmap.md | Long-term development direction and phase dependencies |
-| Plan.md | Active Step, Task sequence, and acceptance criteria |
-| development_log.md | Historical decisions, implementation records, and verification results |
+The purpose of this rule is to reduce unnecessary context loading while preserving access to authoritative information.
 
-`Roadmap.md` defines the long-term development direction and phase dependencies.
+The assigned role prompt defines the initial documentation requirements for each role.
 
-`Plan.md` is the authoritative source for the active Step, Task sequence, and acceptance criteria.
+Documents outside the initial reference scope may be inspected when the task requires them.
 
-These documents are not in a simple priority hierarchy. Each is authoritative for its own information domain.
+Do not treat the initial reference scope as an access restriction.
 
-`development_log.md` records actual implementation results and historical decisions. It does not independently define the current task order.
+### 3.2 Shared Documentation
 
-`Architecture.md` describes the actual implementation, not planned architecture.
+All assistants must read:
 
-If the documents conflict, determine the authoritative source according to the subject:
+- `docs/prompt.md`
+- The role prompt corresponding to their assigned responsibility.
+
+`docs/documentManager.md` must be consulted when:
+
+- Changing documentation structure or maintenance rules.
+- Updating multiple project documents.
+- Resolving documentation responsibility or consistency issues.
+- Performing documentation review or approval.
+
+### 3.3 Role-Specific Documentation
+
+The following rules define the default reference scope.
+
+| Role | Initial required references | Conditional references |
+|---|---|---|
+| Project Manager | `Plan.md`, `Roadmap.md` | `Architecture.md`, `development_log.md`, relevant source code and tests |
+| Development | The active Task in `Plan.md` and relevant parts of `Architecture.md` | Relevant source code and tests, `Roadmap.md`, `development_log.md` |
+| Document Manager | `documentManager.md` and the documents relevant to the requested update | Relevant source code, tests, and implementation reports |
+
+The assigned role prompt defines the detailed reference procedure and any additional requirements.
+
+### 3.4 Document Authority
+
+Each project document is authoritative only within its information domain.
 
 | Subject | Authoritative source |
 |---|---|
+| Shared AI behavior and project-wide operational rules | `prompt.md` |
+| Role-specific responsibilities and workflows | The corresponding file in `prompts/` |
+| Documentation responsibilities and maintenance rules | `documentManager.md` |
 | Implemented facts and observed results | Current source code and actual test results |
-| AI behavior and development rules | `prompt.md` |
 | Implemented architecture, responsibilities, and dependencies | `Architecture.md` |
 | Long-term development direction and phase dependencies | `Roadmap.md` |
 | Active Step, Task sequence, and acceptance criteria | `Plan.md` |
 | Historical decisions and implementation records | `development_log.md` |
 
-In particular:
+`templates/` contains reusable task and review formats. Templates do not override the authoritative project documents.
 
-- Use `Plan.md` for the current executable task sequence.
-- Use `Roadmap.md` for long-term priorities and dependencies.
-- Do not treat either document as universally higher priority than the other.
+These documents are not in a universal priority hierarchy.
 
 When a conflict is found:
 
 1. Verify implementation facts against the source code and actual test results.
-2. Identify which document owns the conflicting information.
-3. Update the responsible document.
-4. Update related documents when necessary to preserve consistency.
+2. Identify the information domain involved.
+3. Determine which document is authoritative for that domain.
+4. Report the conflict instead of silently combining contradictory information.
+5. Propose updates to the responsible documents when necessary.
 
-Never silently combine contradictory information.
+### 3.5 Documentation Maintenance
 
-The detailed documentation responsibilities and update rules are defined in `docs/documentManager.md`.
+The detailed documentation responsibilities, update rules, and consistency requirements are defined in `docs/documentManager.md`.
+
+Do not duplicate the detailed maintenance rules in role prompts.
+
+Role prompts should describe when and how the assigned role interacts with project documentation.
 
 ## 4. Repository and Branch Rules
 
