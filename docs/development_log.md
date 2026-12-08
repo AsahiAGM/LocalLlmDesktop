@@ -1,84 +1,131 @@
+
+
 # Development Log
 
 ## 1. Purpose
 
-This document records actual development activities, implementation progress, verification results, and technical decisions made during development.
+This document records actual development activities, implementation results, verification results, and technical decisions made during development.
 
-It serves as the chronological record of development from P0 onward.
+It serves as the chronological historical record of development from the P0 planning baseline onward.
 
-This document must distinguish between:
-- Planned work
-- Work currently in progress
-- Completed implementation
-- Verified behavior
-- Known limitations
-- Deferred decisions
+This document records:
 
-A task must not be recorded as completed solely because its design or implementation has been prepared. Completion requires the relevant verification described in the corresponding Plan.
+- Actual implementation work.
+- Actual build and test results.
+- Runtime and manual verification results.
+- Defects, investigations, and corrective actions.
+- Technical decisions and their rationale.
+- Approved changes to development plans.
+- Historical Task and Step completion records.
+- Known limitations and deferred decisions.
 
-## 2. Historical Records
+The active Step, Task sequence, and current progress are maintained exclusively in `Plan.md`.
 
-Development history before P0 is maintained in the following archive documents:
+This document does not define the current development status or independently determine the next Task.
+
+A task must not be recorded as completed solely because its design or implementation has been prepared. Completion records must be supported by the relevant verification evidence.
+
+---
+
+## 2. Historical References
+
+Development history before the P0 planning baseline is maintained in the following archive documents:
 
 - `archives/Development_log_preP0.md`
   - Historical development records up to the completion of STEP25.
 - `archives/Plan_Step25.md`
-  - Detailed implementation plan, task records, acceptance criteria, and verification results for STEP25.
+  - Detailed implementation plan, Task records, acceptance criteria, and verification results for STEP25.
 
 These archive documents are retained as historical references and should not be rewritten as part of routine development logging.
 
-## 3. Development Baseline
+The archived STEP25 records remain the detailed historical source for the implementation and verification completed before P0.
 
-### 3.1 Current Status
+---
 
-- STEP25: Completed
-- P0: Planned; implementation not yet started
-- Current development phase: Extensibility Foundation
+## 3. Initial Development Baseline
 
-### 3.2 Planning Baseline
+This section preserves the initial development baseline established before P0 implementation.
 
-The post-STEP25 development roadmap and P0 planning were established based on commit:
+It is historical reference information, not a representation of current Task progress.
+
+### 3.1 Planning Baseline
+
+The post-STEP25 development direction and P0 planning were established based on commit:
 
 `a3260ed93eb3aed1646525c795ff53f2f8a1feb7`
 
-This is the planning baseline, not necessarily the latest repository commit.
+This commit is the planning baseline. It is not necessarily the latest repository commit.
 
-### 3.3 Completed Baseline Features
+The active Step and Task sequence are maintained in `Plan.md`.
 
-The following functionality was completed by STEP25:
+### 3.2 Completed STEP25 Baseline
 
-- Local LLM chat integration through Ollama
-- Voice input using Whisper
-- Audio recording and silence-based segmentation
-- Initial silence timeout
-- Speech detection before transcription
-- Automated tests and runtime verification for STEP25
+The following functionality had been completed by STEP25:
 
-Refer to the archived STEP25 records for detailed implementation and verification information.
+- Local LLM chat integration through Ollama.
+- Voice input using Whisper.
+- Audio recording and silence-based segmentation.
+- Initial-silence timeout.
+- Speech detection before transcription.
+- Automated tests and runtime verification for STEP25.
 
-## 4. Development Record Maintenance Rules
+STEP25 was completed before the P0 planning baseline.
+
+Detailed implementation and verification records are preserved in:
+
+- `archives/Plan_Step25.md`
+- `archives/Development_log_preP0.md`
+
+The archived records distinguish source-level behavior, automated test results, and reported runtime observations.
+
+Do not infer additional verification results beyond those recorded in the archives.
+
+### 3.3 P0 Planning Context
+
+P0 was established as the development phase following STEP25.
+
+Its objective is to prepare architectural boundaries for future extensions while preserving existing chat and voice functionality.
+
+The P0 Task sequence, objectives, Scope, and Acceptance Criteria are maintained exclusively in `Plan.md`.
+
+This section preserves the historical planning baseline only. It does not reproduce the P0 Task list or define current P0 progress.
+
+---
+
+## 4. Record Maintenance Rules
 
 Each development record must contain enough information to understand what was changed, why it was changed, and how the result was verified.
 
 Records should include the following items where applicable:
 
-- Step and Task identifier
-- Objective
-- Implementation summary
-- Modified components or files
-- Technical decisions and their rationale
-- Build and automated test results
-- Runtime or manual verification results
-- Known limitations and unresolved issues
-- Follow-up tasks or deferred decisions
+- Date.
+- Step and Task identifier.
+- Objective.
+- Implementation summary.
+- Modified components or files.
+- Technical decisions and their rationale.
+- Build and automated test results.
+- Runtime or manual verification results.
+- Known limitations and unresolved issues.
+- Follow-up work or deferred decisions.
+- Relevant commit or branch information.
 
-### 4.1 Completion Criteria
+### 4.1 Completion Evidence
 
-A task may be recorded as completed only after its applicable acceptance criteria have been verified.
+A Task may be recorded as completed only after its applicable acceptance criteria have been verified.
 
-Implementation completion, build success, automated test success, and runtime verification must be recorded separately.
+Record the following separately where applicable:
+
+- Implementation completion.
+- Application build results.
+- Automated test results.
+- Integration test results.
+- Runtime verification results.
+- Manual verification results.
 
 Do not claim that a behavior has been verified if only its code path or automated tests have been inspected.
+
+The current Task status remains owned by `Plan.md`. A historical record may describe the completion event and its supporting evidence, but must not become a second source for current progress.
 
 ### 4.2 Record Accuracy
 
@@ -86,43 +133,42 @@ Do not claim that a behavior has been verified if only its code path or automate
 - Distinguish implementation facts from assumptions and hypotheses.
 - Preserve relevant failure results and corrective actions.
 - Do not silently rewrite historical records to reflect later decisions.
-- When a previous decision is superseded, record the new decision and its rationale.
+- When a previous decision is superseded, preserve the original record and append the new decision with its rationale.
+- Do not present historical test counts as current test results.
+- Do not claim runtime verification unless the relevant runtime result was actually observed or reported.
 
-### 4.3 Updating the Log
+### 4.3 Information Ownership
 
-Add new development records in chronological order.
+- `Plan.md` owns the active Step, Task sequence, current progress, and acceptance criteria.
+- `development_log.md` owns actual implementation records, verification results, historical decisions, and planning-change history.
+- `Architecture.md` owns the implemented architecture and component responsibilities.
+- `Roadmap.md` owns long-term development direction and phase dependencies.
 
-Do not duplicate the full contents of Plan.md or Architecture.md. Record implementation outcomes and decisions here, then update the relevant planning or architecture document separately when necessary.
+Do not duplicate the current Task list, current Task statuses, or full acceptance criteria from `Plan.md`.
 
-## 5. Development Records
+When a Task is added, removed, reordered, or has its acceptance criteria changed, record the reason and the approved planning decision here without reproducing the entire active plan.
 
-### 5.1 P0 - Extensibility Foundation
+### 4.4 Append-Only Updates
 
-Status: Planned
+New development records must be appended to the end of this document, in chronological order, under Section 5.
 
-P0 is intended to establish the architectural foundation for future extensions.
+Do not insert new records between existing historical entries.
 
-The planned tasks are maintained in `Plan.md`.
+Do not rewrite or reorder previous records merely to improve presentation or align them with the current implementation.
 
-No P0 implementation work has been recorded yet.
+When a correction or later decision is necessary:
 
-#### Initial Task
+1. Preserve the original record.
+2. Append a new record explaining the correction or decision.
+3. Identify the earlier record to which the new entry relates.
+4. Explain the reason and supporting evidence.
 
-- P0-1: Current Dependency and Responsibility Review
+### 4.5 Suggested Record Structure
 
-The results of P0-1 will be recorded here after implementation and verification.
+Use the following structure as a guideline when adding a new record. Remove fields that do not apply and add task-specific details when necessary.
 
----
-
-## 6. Future Records
-
-Append subsequent development records below this section, in chronological order.
-
-Use the following structure as a guideline:
-
+```markdown
 ### YYYY-MM-DD - STEP / TASK Identifier
-
-**Status:** Completed / In Progress / Blocked
 
 #### Objective
 
@@ -132,13 +178,17 @@ Describe the purpose of the task.
 
 Describe the actual changes made.
 
+#### Modified Files
+
+List the files changed and their relevant responsibilities.
+
 #### Technical Decisions
 
 Record important decisions and their rationale.
 
 #### Verification
 
-Record build, automated test, and runtime verification results separately.
+Record build, automated test, integration test, and runtime verification results separately.
 
 #### Issues and Limitations
 
@@ -146,4 +196,12 @@ Record unresolved issues, known limitations, and deferred work.
 
 #### Follow-up
 
-Describe the next task or required documentation updates.
+Record required follow-up work or related documentation updates.
+```
+
+---
+
+## 5. Development Records
+
+New development records are appended below this heading in chronological order.
+

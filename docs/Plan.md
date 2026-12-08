@@ -1,11 +1,18 @@
 
+
 # Plan
 
-## 1. Current Step
+## 1. Current Step Overview
 
-**P0 - Extensibility Foundation**
+**Current Step:** P0 - Extensibility Foundation
 
-Status: Planned
+**Status:** Planned
+
+**Current Task:** P0-1 - Current Dependency and Responsibility Review
+
+**Next Task:** P0-2 - Application Layer Boundary Design
+
+P0 is the active development Step. Implementation has not yet started.
 
 ### Objective
 
@@ -17,7 +24,33 @@ P0 must preserve existing chat and voice functionality.
 
 The long-term development order is defined in `Roadmap.md`.
 
-### Scope
+---
+
+## 2. Task Progress
+
+This section is the single authoritative location for the current status of P0 Tasks.
+
+| Task ID | Task | Status |
+|---|---|---|
+| P0-1 | Current Dependency and Responsibility Review | Planned |
+| P0-2 | Application Layer Boundary Design | Planned |
+| P0-3 | Chat Request Model Design | Planned |
+| P0-4 | Composition Root Organization | Planned |
+| P0-5 | DI Container Evaluation | Planned |
+| P0-6 | RAG Public Contract Design | Planned |
+| P0-7 | RAG Class Library Structure Decision | Planned |
+| P0-8 | Dependency Direction Verification | Planned |
+| P0-9 | Architecture Documentation Update | Planned |
+
+When Task order or status changes, update this section and the corresponding Current Step Overview fields.
+
+Task objectives, Scope, and Acceptance Criteria are maintained in Section 4.
+
+---
+
+## 3. Step Definition
+
+### 3.1 Scope
 
 - Review current dependencies and responsibility boundaries.
 - Define the scope of the Application layer.
@@ -29,9 +62,9 @@ The long-term development order is defined in `Roadmap.md`.
 - Establish a way to verify project dependency direction.
 - Update architecture documentation after actual implementation changes.
 
-## 2. Development Principles
+### 3.2 Development Principles
 
-### 2.1 Preserve Existing Functionality
+#### 3.2.1 Preserve Existing Functionality
 
 - Preserve existing chat behavior.
 - Preserve VOICEVOX synthesis and audio playback.
@@ -40,7 +73,7 @@ The long-term development order is defined in `Roadmap.md`.
 - Do not perform a wholesale rewrite of existing voice services.
 - Run relevant regression tests after changes affecting existing workflows.
 
-### 2.2 Establish Responsibility Boundaries
+#### 3.2.2 Establish Responsibility Boundaries
 
 The target logical responsibilities are:
 
@@ -52,7 +85,7 @@ The target logical responsibilities are:
 
 This is a logical responsibility model. It does not require every layer to become a separate assembly.
 
-### 2.3 Introduce Abstractions Only When Justified
+#### 3.2.3 Introduce Abstractions Only When Justified
 
 Introduce an interface when it provides a concrete benefit in one or more of these areas:
 
@@ -64,7 +97,7 @@ Introduce an interface when it provides a concrete benefit in one or more of the
 
 Do not create interfaces for every class.
 
-### 2.4 Preserve Resource Ownership
+#### 3.2.4 Preserve Resource Ownership
 
 When organizing the Composition Root or introducing DI:
 
@@ -74,7 +107,7 @@ When organizing the Composition Root or introducing DI:
 - Avoid creating duplicate long-lived service instances.
 - Define the lifecycle of any new process manager or workflow service.
 
-### 2.5 Avoid Premature Infrastructure
+#### 3.2.5 Avoid Premature Infrastructure
 
 Do not introduce the following without a demonstrated requirement:
 
@@ -85,13 +118,13 @@ Do not introduce the following without a demonstrated requirement:
 - Broad migration of every existing service.
 - Unnecessary third-party dependencies.
 
-## 3. Task Sequence
+---
+
+## 4. Task Definitions
 
 ### P0-1 - Current Dependency and Responsibility Review
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Inspect the current project structure.
 - Identify the Composition Root.
@@ -101,7 +134,7 @@ Scope:
 - Identify responsibilities currently concentrated in `MainViewModel`.
 - Identify dependencies that would obstruct RAG or project-state integration.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. Current dependency relationships are documented.
 2. Existing service and resource ownership is understood.
@@ -110,16 +143,14 @@ Acceptance Criteria:
 
 ### P0-2 - Application Layer Boundary Design
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Define which workflows belong in the Application layer.
 - Determine which responsibilities should remain in ViewModels.
 - Define the boundary between application workflows and infrastructure adapters.
 - Determine whether Domain models are required immediately or can be introduced incrementally.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. Application responsibilities are defined.
 2. ViewModel responsibilities are explicitly limited.
@@ -128,9 +159,7 @@ Acceptance Criteria:
 
 ### P0-3 - Chat Request Model Design
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Review the current `IChatService` contract.
 - Design a request model that can represent conversation messages and generation settings.
@@ -138,7 +167,7 @@ Scope:
 - Keep response-length instructions separate from generation token limits.
 - Preserve a path for future streaming support without implementing streaming in P0.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. The proposed request model supports current chat behavior.
 2. Future generation settings can be added without repeatedly expanding positional method parameters.
@@ -148,13 +177,11 @@ Acceptance Criteria:
 
 ### P0-4 - Composition Root Organization
 
-Status: Planned
-
-Objective:
+#### Objective
 
 Establish a clear and maintainable Composition Root without requiring a broad migration of existing services or a specific DI container.
 
-Scope:
+#### Scope
 
 - Review service construction in `App.axaml.cs` based on P0-1 findings.
 - Define the responsibilities of the Composition Root.
@@ -164,7 +191,7 @@ Scope:
 - Determine the minimum source-code changes required to establish the intended structure.
 - Keep the design independent of whether P0-5 adopts a DI container.
 
-Design and Implementation Boundary:
+#### Design and Implementation Boundary
 
 P0-4 consists of both design and implementation.
 
@@ -187,7 +214,7 @@ The following are not required by default:
 
 Any broader migration must be justified by a concrete requirement and explicitly approved before implementation.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. Composition Root responsibilities are explicitly documented.
 2. The responsibilities of `App.axaml.cs` are clear.
@@ -201,16 +228,14 @@ Acceptance Criteria:
 
 ### P0-5 - DI Container Evaluation
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Evaluate `Microsoft.Extensions.DependencyInjection`.
 - Compare container-based registration with the current manual construction approach.
 - Consider Singleton, Transient, and application-managed workflow lifetimes.
 - Determine how conversation- or project-specific state should be scoped in a desktop application.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. A documented decision is made to adopt or defer a DI container.
 2. The decision is supported by concrete construction and lifecycle requirements.
@@ -219,9 +244,7 @@ Acceptance Criteria:
 
 ### P0-6 - RAG Public Contract Design
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Define the application-facing RAG API.
 - Define project identity and search request/result models.
@@ -229,11 +252,11 @@ Scope:
 - Keep embedding and indexing implementation details behind the public contract.
 - Ensure the contracts do not depend on Avalonia.
 
-Candidate public interface:
+#### Candidate Public Interface
 
 `IProjectKnowledgeService`
 
-Candidate search result information:
+#### Candidate Search Result Information
 
 - Retrieved text.
 - Project-relative source path.
@@ -241,7 +264,7 @@ Candidate search result information:
 - Search score.
 - Document identity or index update information.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. The RAG public API is defined.
 2. Public contracts do not depend on UI types.
@@ -251,9 +274,7 @@ Acceptance Criteria:
 
 ### P0-7 - RAG Class Library Structure Decision
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Evaluate a separate RAG implementation Class Library.
 - Evaluate a separate abstractions assembly.
@@ -262,7 +283,7 @@ Scope:
 - Define the test project structure.
 - Keep all projects in the existing repository and solution initially.
 
-Target Dependency Direction:
+#### Target Dependency Direction
 
 If separate abstractions and implementation assemblies are justified, the intended dependency direction is:
 
@@ -275,20 +296,24 @@ LocalLlmDesktop
                       |
                       +----------> Rag.Abstractions
 ```
+
 The application may reference both the public contracts and the concrete implementation assembly.
 
 The Composition Root is responsible for constructing the implementation and exposing it through the application-facing contract.
 
 The RAG implementation must not depend on:
+
 - Views
 - ViewModels
 - Avalonia UI
 - Application presentation logic
+
 The RAG implementation must depend on abstractions rather than the concrete Ollama HTTP implementation.
 
 This dependency structure is a design target, not a requirement to create two assemblies. If a separate abstractions assembly does not provide sufficient architectural value, a single RAG Class Library may be preferable.
 
-Acceptance Criteria:
+#### Acceptance Criteria
+
 1. The RAG assembly structure is decided.
 2. The reason for separating or combining contracts and implementation is documented.
 3. Project references and dependency direction are explicitly defined.
@@ -299,15 +324,13 @@ Acceptance Criteria:
 
 ### P0-8 - Dependency Direction Verification
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Determine how project dependency direction can be checked.
 - Evaluate compile-time project references and automated architecture tests.
 - Prevent infrastructure implementation details from leaking into application-facing contracts.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. Important dependency constraints are explicitly identified.
 2. A practical verification method is selected.
@@ -316,23 +339,23 @@ Acceptance Criteria:
 
 ### P0-9 - Architecture Documentation Update
 
-Status: Planned
-
-Scope:
+#### Scope
 
 - Update `Architecture.md` to match the actual architecture after P0 implementation.
 - Record only implemented components, dependencies, and responsibilities.
 - Keep future development direction in `Roadmap.md`.
 - Keep task order in this file.
 
-Acceptance Criteria:
+#### Acceptance Criteria
 
 1. `Architecture.md` matches the resulting source code.
 2. Planned but unimplemented components are not described as existing.
 3. `Roadmap.md`, `Plan.md`, and `Architecture.md` have distinct responsibilities.
 4. Documentation changes are consistent with the implementation.
 
-## 4. Verification Requirements
+---
+
+## 5. Verification Requirements
 
 After each meaningful implementation change:
 
@@ -346,8 +369,9 @@ Documentation-only tasks do not require application tests, but their statements 
 
 Record only results that were actually observed.
 
+---
 
-## 4.1 P0 Step Acceptance Criteria
+## 6. Step Acceptance Criteria
 
 P0 is considered complete only when all of the following conditions are satisfied.
 
@@ -386,8 +410,9 @@ P0 must not be marked complete solely because all design documents have been wri
 
 The resulting implementation, required verification, and documentation must agree.
 
+---
 
-## 5. Explicit Exclusions
+## 7. Explicit Exclusions
 
 P0 does not implement:
 
@@ -403,16 +428,3 @@ P0 does not implement:
 
 These features are planned in `Roadmap.md`.
 
-## 6. Progress Management
-
-P0 is the active development Step.
-
-All Tasks are initially Planned.
-
-The next Task is P0-1.
-
-A Task is complete only after its implementation or design deliverable and acceptance criteria have been verified.
-
-P0 is complete only after all required Tasks and Step acceptance criteria have been satisfied.
-
-The next Step must be selected according to `Roadmap.md` and recorded in this file when its scope is established.
