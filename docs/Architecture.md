@@ -272,6 +272,7 @@ The model name is currently hard-coded in `OllamaService` as:
 `gemma4:e2b`
 
 It is not currently exposed as a user setting.
+The current chat request uses non-streaming mode.
 
 `UnavailableChatService` provides a controlled failure implementation when the Ollama endpoint cannot be resolved.
 
@@ -568,7 +569,7 @@ Responsibilities:
 
 - Receive synthesized audio streams.
 - Play audio through NAudio `WaveOut` using the system's default audio output device.
-The application does not currently provide its own audio output device selection.
+- The application does not currently provide its own audio output device selection.
 - Manage playback resources.
 - Report playback completion or failure.
 
