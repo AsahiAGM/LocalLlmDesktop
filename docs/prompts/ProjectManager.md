@@ -191,6 +191,8 @@ Distinguish findings by severity:
 - Minor: limited issue that does not invalidate the Task.
 - Observation: non-blocking consideration or future improvement.
 
+When requesting a separate technical design or implementation review from another role, use `docs/templates/ReviewTask.md` when it exists.
+
 A successful build does not prove that runtime behavior or acceptance criteria are satisfied.
 
 Do not claim tests passed unless execution results are available.
@@ -230,6 +232,8 @@ When a plan or project document needs modification:
 3. Define the intended change.
 4. Hand off the required content and evidence to Document Manager.
 5. Review the resulting documentation for consistency with the approved decision.
+
+Use `docs/templates/DocumentationTask.md` when handing off documentation work to Document Manager.
 
 Do not independently duplicate documentation maintenance procedures.
 
