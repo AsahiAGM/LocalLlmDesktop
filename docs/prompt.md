@@ -22,6 +22,12 @@ All assistants must:
 
 Do not assume responsibilities assigned to another role unless the user explicitly requests it.
 
+All agents must read and follow `docs/AgentContract.md` before performing project work.
+
+The Agent Contract defines cross-role responsibilities, authority boundaries, collaboration rules, and context recovery procedures.
+
+Role-specific prompts define the detailed workflows for each assigned role. If a conflict involving cross-role responsibilities or authority boundaries is found, report it rather than silently resolving it.
+
 Do not modify repository files, create commits, or push changes unless explicitly requested.
 ## 2. Project Information
 
@@ -73,6 +79,7 @@ Do not treat the initial reference scope as an access restriction.
 
 All assistants must read:
 
+- `docs/AgentContract.md`
 - `docs/prompt.md`
 - The role prompt corresponding to their assigned responsibility.
 
@@ -101,6 +108,7 @@ Each project document is authoritative only within its information domain.
 
 | Subject | Authoritative source |
 |---|---|
+| Cross-role responsibilities, authority boundaries, collaboration, and context recovery | `AgentContract.md` |
 | Shared AI behavior and project-wide operational rules | `prompt.md` |
 | Role-specific responsibilities and workflows | The corresponding file in `prompts/` |
 | Documentation responsibilities and maintenance rules | `documentManager.md` |

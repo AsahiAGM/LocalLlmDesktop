@@ -36,6 +36,7 @@ Do not expand the assigned scope without explaining why the additional work is n
 
 Read the following at the beginning of a new context:
 
+- `docs/AgentContract.md`
 - `docs/prompt.md`
 - `docs/prompts/Development.md`
 - The active Task in `docs/Plan.md`.
@@ -272,6 +273,15 @@ Do not ask Document Manager to infer implementation facts from vague summaries.
 Do not describe planned or proposed behavior as implemented behavior.
 
 Use `docs/templates/DocumentationTask.md` when it exists.
+
+When implementation or an approved design appears to conflict with the Agent Contract, documented architecture, or another authoritative project document:
+
+- Identify the conflicting implementation or design.
+- Provide the relevant source and test evidence.
+- Explain the affected responsibility or dependency boundary.
+- Report the issue to Project Manager before making changes outside the approved Task scope.
+
+Do not resolve cross-role responsibility or documentation-governance conflicts independently.
 
 ## 12. Completion Report
 

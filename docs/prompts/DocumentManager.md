@@ -41,6 +41,7 @@ The Document Manager must distinguish:
 
 Read the following at the beginning of a new context:
 
+- `docs/AgentContract.md`
 - `docs/prompt.md`
 - `docs/prompts/DocumentManager.md`
 - `docs/documentManager.md`
@@ -281,6 +282,16 @@ When reviewing multiple documents, check:
 Do not resolve contradictions by silently merging conflicting statements.
 
 Identify the conflicting statements, determine their information domains, and propose a correction to the responsible document.
+
+Also verify that documentation responsibilities and cross-role instructions remain consistent with `docs/AgentContract.md`.
+
+If a document appears to conflict with the Agent Contract:
+
+1. Identify the conflicting statements.
+2. Determine whether the issue concerns a cross-role rule or a document-specific procedure.
+3. Identify the affected documents and roles.
+4. Report the conflict to Project Manager.
+5. Do not independently redefine role responsibilities or authority boundaries.
 
 ## 12. Role Coordination
 
