@@ -265,6 +265,7 @@ When implementation changes affect documented information, provide Document Mana
 - Resource ownership or lifecycle changes.
 - Remaining limitations.
 - Documentation sections likely to require updates.
+- Whether the active Task status in `Plan.md` should be updated to reflect the reported completion.
 
 Do not ask Document Manager to infer implementation facts from vague summaries.
 

@@ -179,8 +179,8 @@ Planに記載されたTaskの一覧をDevelopment Logに複製しない。
 | クラスの責務・依存関係の変更 | Architecture.md |
 | Step開始 | Plan.md |
 | Taskの追加・削除・順序変更 | Plan.md + development_log.md |
-| Task完了 | development_log.md |
-| Step完了 | development_log.md + Plan.md |
+| Task完了 | Plan.md + development_log.md |
+| Step完了 | Plan.md + development_log.md |
 | テスト失敗・不具合の調査 | development_log.md |
 | 技術的な判断の変更 | development_log.md |
 | 重要な変更のPush前 | development_log.md |

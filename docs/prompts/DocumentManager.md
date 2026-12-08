@@ -171,6 +171,10 @@ The intended meaning and scope of project planning are owned by Project Manager.
 
 If a requested Plan change lacks an approved decision or clear task definition, ask Project Manager before finalizing it.
 
+When a Task is completed, update its status in `Plan.md` and record the actual implementation and verification results in `development_log.md`.
+
+`Plan.md` remains the authoritative source for current Task status. `development_log.md` records the completion as a historical fact and must not duplicate the current Task status.
+
 ### 7.2 Roadmap
 
 `Roadmap.md` describes long-term development direction, priority, and phase dependencies.
